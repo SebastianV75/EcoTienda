@@ -1,42 +1,38 @@
 # EcoTienda
 
-Internal web platform for EcoTienda operations.
+Internal operations platform for EcoTienda, a real client. Field technicians use it from a phone; the office works from an admin area.
 
-## Current status
+**Live:** https://gestion.ecotienda.mx
 
-Phase 0 bootstrap is in progress.
+**Status:** in active development. The main flow is complete: agenda → technical visit → quotation → sale → downloadable documents. Production build passes and 115 automated tests are green.
 
-The repository already includes:
+## What it does
 
-- Next.js with TypeScript and Tailwind CSS
-- mobile-first application shell
-- Supabase client/server scaffolding
-- role-aware protected route foundation
-- admin and technician protected areas
-- real Supabase email/password sign-in foundation
-- phase planning documents in `docs/`
+- **Agenda and technical visits.** Assign visits to technicians, with contact details, postal-code geolocation and a visit map.
+- **Quotations and sales.** Build a quotation from catalog items, then turn it into a sale.
+- **Downloadable documents.** Server-side PDF generation for CFE reports, contracts, single-line diagrams and client-location sheets, with a signing flow.
+- **Workers and access.** Admin and technician roles, email invitations, and role-aware routes and policies.
 
-## Official stack
+## Stack
 
-- Next.js
-- TypeScript
-- Tailwind CSS
-- Supabase Auth
-- Supabase Postgres
-- Supabase Storage
-- Google Maps API
-
-## Project priorities
-
-1. Downloadable documents
-2. Quotations
-3. Technical visits
+| Layer | Decision |
+|---|---|
+| App framework | Next.js 16 (App Router), React 19 |
+| Language | TypeScript |
+| UI | Tailwind CSS 4 |
+| Database | PostgreSQL via Supabase |
+| Auth | Supabase Auth |
+| Storage | Supabase Storage |
+| Maps | Google Maps API |
+| Hosting | Cloudflare Workers via OpenNext |
 
 ## Team ownership
 
-- Sebas → downloadable documents
-- Darian → quotations
-- Technical visits → shared later
+| Area | Owner |
+|---|---|
+| Downloadable documents, database, auth and roles | Sebas |
+| Quotations | Darian |
+| Technical visits | Shared |
 
 ## Local setup
 
@@ -46,65 +42,40 @@ The repository already includes:
    npm install
    ```
 
-2. Create local environment file:
+2. Create the local environment file:
 
    ```bash
    cp .env.example .env.local
    ```
 
-3. Fill the required Supabase keys in `.env.local`. The service role key is
-   server-only and must never be exposed to browser code.
-   Preferred key names:
+3. Fill the Supabase keys in `.env.local`. The service role key is server-only and must never reach browser code:
 
    ```env
    NEXT_PUBLIC_SUPABASE_URL=
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
    ```
 
-4. Start development server:
+4. Start the dev server and open `http://localhost:3000`:
 
    ```bash
    npm run dev
    ```
 
-5. Open `http://localhost:3000`.
-
-## Available scripts
+## Scripts
 
 ```bash
-npm run dev
-npm run build
-npm run lint
-npm run start
+npm run dev      # development server
+npm run build    # production build
+npm run lint     # ESLint
+npm test         # 115 automated tests (node:test)
+npm run preview  # OpenNext preview on Cloudflare
+npm run deploy   # deploy to Cloudflare
 ```
-
-## Important routes
-
-- `/` → landing page for the bootstrap foundation
-- `/auth/sign-in` → real sign-in screen for Supabase Auth
-- `/admin` → protected admin shell foundation
-- `/technician` → protected technician area placeholder
-
-## User management
-
-Administrators can create a profile without access or invite a user by email from
-`/admin/workers`. The invitation assigns `app_metadata.role` and links the Auth
-user to `workers.auth_user_id` on the server. No Auth UUID is copied through the UI.
-
-The legacy `scripts/make-admin.mjs` script is retained for bootstrap recovery, but
-is no longer required for normal user creation or role delegation.
 
 ## Documentation
 
-- `docs/development-plan.md`
-- `docs/phase-0-bootstrap.md`
-- `docs/supabase-setup.md`
-- `docs/user-management.md`
-
-## Next step
-
-Create the first authenticated admin user in Supabase and start the Phase 1 documents module.
-
-
-## Proyect ARCH
-Next.js 16 con React 19 + TypeScript + Tailwind CSS 4, usando Supabase como backend (Auth + Postgres + Storage). Corre con Turbopack en desarrollo. 
+- `docs/development-plan.md` — phases, ownership and stack decisions
+- `docs/quality-improvement-plan.md` — audit and reliability plan
+- `docs/pdf-generation-guide.md` — server-side PDF pipeline
+- `docs/supabase-setup.md` — database and auth setup
+- `docs/user-management.md` — workers, invitations and roles
