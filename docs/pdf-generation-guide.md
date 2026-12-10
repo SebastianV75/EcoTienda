@@ -250,7 +250,7 @@ src/
 
 Si encuentras problemas:
 
-1. Revisa los logs del servidor (`npm run dev`)
+1. Revisa los logs del servidor (`pnpm dev`)
 2. Verifica la consola del navegador
 3. Consulta la tabla `quotations` en Supabase para ver si `pdf_url` está poblado
 4. Verifica que el archivo existe en Storage
