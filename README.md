@@ -39,7 +39,7 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 1. Install dependencies:
 
    ```bash
-   npm install
+   pnpm install
    ```
 
 2. Create the local environment file:
@@ -58,18 +58,18 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 4. Start the dev server and open `http://localhost:3000`:
 
    ```bash
-   npm run dev
+   pnpm dev
    ```
 
 ## Scripts
 
 ```bash
-npm run dev      # development server
-npm run build    # production build
-npm run lint     # ESLint
-npm test         # 115 automated tests (node:test)
-npm run preview  # OpenNext preview on Cloudflare
-npm run deploy   # deploy to Cloudflare
+pnpm dev      # development server
+pnpm build    # production build
+pnpm lint     # ESLint
+pnpm test         # 115 automated tests (node:test)
+pnpm preview  # OpenNext preview on Cloudflare
+pnpm deploy   # deploy to Cloudflare
 ```
 
 ## Documentation
