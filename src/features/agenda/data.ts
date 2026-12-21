@@ -37,7 +37,7 @@ type WorkflowAgendaItemRow = {
 	note: string;
 	contact_name: string;
 	contact_phone: string;
-	email: string | null;
+	email?: string | null;
 	address_text: string;
 	latitude: number | null;
 	longitude: number | null;
@@ -91,6 +91,11 @@ const workflowAgendaSelect = `
 	created_at,
 	updated_at
 `;
+
+// The inner join filters by the state of the linked trabajo in the same request.
+const workflowAgendaByStageSelect = `${workflowAgendaSelect},
+	trabajos!inner (id)
+` as const;
 
 function normalizeWorker(worker: AgendaWorkerSummaryRow): WorkerSummary | null {
 	if (!worker) {
@@ -212,29 +217,11 @@ export const getAgendaItemsForMonth = cache(
 		return mergeAgendaSources(
 			(async () => {
 				const supabase = await createSupabaseServerClient();
-				// Primero obtener los trabajos en etapa agenda
-				const { data: trabajosData, error: trabajosError } = await supabase
-					.from("trabajos")
-					.select("id")
-					.eq("current_stage", "agenda")
-					.neq("status", "archived");
-
-				if (trabajosError) {
-					throw new Error(
-						`No se pudieron cargar los trabajos de agenda. ${trabajosError.message}`,
-					);
-				}
-
-				const trabajoIds = (trabajosData ?? []).map((t) => t.id);
-
-				if (trabajoIds.length === 0) {
-					return [];
-				}
-
 				const { data, error } = await supabase
 					.from("trabajo_agenda_stage")
-					.select(workflowAgendaSelect)
-					.in("trabajo_id", trabajoIds)
+					.select(workflowAgendaByStageSelect)
+					.eq("trabajos.current_stage", "agenda")
+					.neq("trabajos.status", "archived")
 					.gte("appointment_at", firstDayIso)
 					.lte("appointment_at", lastDayIso)
 					.order("appointment_at", { ascending: true })
@@ -276,29 +263,11 @@ export const getPendingAgendaItems = cache(async () => {
 	return mergeAgendaSources(
 		(async () => {
 			const supabase = await createSupabaseServerClient();
-			// Primero obtener los trabajos en etapa agenda
-			const { data: trabajosData, error: trabajosError } = await supabase
-					.from("trabajos")
-					.select("id")
-					.eq("current_stage", "agenda")
-					.neq("status", "archived");
-
-			if (trabajosError) {
-				throw new Error(
-					`No se pudieron cargar los trabajos de agenda. ${trabajosError.message}`,
-				);
-			}
-
-			const trabajoIds = (trabajosData ?? []).map((t) => t.id);
-
-			if (trabajoIds.length === 0) {
-				return [];
-			}
-
 			const { data, error } = await supabase
 				.from("trabajo_agenda_stage")
-				.select(workflowAgendaSelect)
-				.in("trabajo_id", trabajoIds)
+				.select(workflowAgendaByStageSelect)
+				.eq("trabajos.current_stage", "agenda")
+				.neq("trabajos.status", "archived")
 				.is("completed_at", null)
 				.order("appointment_at", { ascending: true })
 				.order("created_at", { ascending: true });
@@ -392,29 +361,11 @@ export const getAgendaItemsByType = cache(async (tipo: AgendaItemType) => {
 
 	const workflow = (async () => {
 		const supabase = await createSupabaseServerClient();
-		// Primero obtener los trabajos en etapa visita
-		const { data: trabajosData, error: trabajosError } = await supabase
-		.from("trabajos")
-		.select("id")
-		.eq("current_stage", "visita")
-		.neq("status", "archived");
-
-		if (trabajosError) {
-			throw new Error(
-				`No se pudieron cargar los trabajos de visita. ${trabajosError.message}`,
-			);
-		}
-
-		const trabajoIds = (trabajosData ?? []).map((t) => t.id);
-
-		if (trabajoIds.length === 0) {
-			return [];
-		}
-
 		const { data, error } = await supabase
 			.from("trabajo_agenda_stage")
-			.select(workflowAgendaSelect)
-			.in("trabajo_id", trabajoIds)
+			.select(workflowAgendaByStageSelect)
+			.eq("trabajos.current_stage", "visita")
+			.neq("trabajos.status", "archived")
 			.is("completed_at", null)
 			.order("appointment_at", { ascending: true })
 			.order("created_at", { ascending: true });
@@ -435,11 +386,49 @@ export const getAgendaItemsByType = cache(async (tipo: AgendaItemType) => {
 
 export const getAgendaItemById = cache(async (id: string) => {
 	const supabase = await createSupabaseServerClient();
-	const { data: linkedTrabajo, error: linkedTrabajoError } = await supabase
-		.from("trabajos")
-		.select("status")
-		.eq("id", id)
-		.maybeSingle();
+	const [linkedTrabajoResult, workflowResult, legacyResult] =
+		await Promise.allSettled([
+			supabase.from("trabajos").select("status").eq("id", id).maybeSingle(),
+			(async () => {
+				const { data, error } = await supabase
+					.from("trabajo_agenda_stage")
+					.select(workflowAgendaSelect)
+					.eq("trabajo_id", id)
+					.maybeSingle();
+
+				if (error) {
+					throw new Error(
+						`No se pudo cargar el trabajo de agenda. ${error.message}`,
+					);
+				}
+
+				return data
+					? normalizeWorkflowAgendaItem(data as WorkflowAgendaItemRow)
+					: null;
+			})(),
+			(async () => {
+				const { data, error } = await supabase
+					.from("agenda_items")
+					.select(agendaSelect)
+					.eq("id", id)
+					.maybeSingle();
+
+				if (error) {
+					throw new Error(
+						`No se pudo cargar el elemento de agenda. ${error.message}`,
+					);
+				}
+
+				return data ? normalizeAgendaItem(data as AgendaItemRow) : null;
+			})(),
+		]);
+
+	if (linkedTrabajoResult.status === "rejected") {
+		throw linkedTrabajoResult.reason;
+	}
+
+	const { data: linkedTrabajo, error: linkedTrabajoError } =
+		linkedTrabajoResult.value;
 
 	if (linkedTrabajoError) {
 		throw new Error(
@@ -450,43 +439,6 @@ export const getAgendaItemById = cache(async (id: string) => {
 	if (linkedTrabajo?.status === "archived") {
 		return null;
 	}
-
-	const [workflowResult, legacyResult] = await Promise.allSettled([
-		(async () => {
-			const supabase = await createSupabaseServerClient();
-			const { data, error } = await supabase
-				.from("trabajo_agenda_stage")
-				.select(workflowAgendaSelect)
-				.eq("trabajo_id", id)
-				.maybeSingle();
-
-			if (error) {
-				throw new Error(
-					`No se pudo cargar el trabajo de agenda. ${error.message}`,
-				);
-			}
-
-			return data
-				? normalizeWorkflowAgendaItem(data as WorkflowAgendaItemRow)
-				: null;
-		})(),
-		(async () => {
-			const supabase = await createSupabaseServerClient();
-			const { data, error } = await supabase
-				.from("agenda_items")
-				.select(agendaSelect)
-				.eq("id", id)
-				.maybeSingle();
-
-			if (error) {
-				throw new Error(
-					`No se pudo cargar el elemento de agenda. ${error.message}`,
-				);
-			}
-
-			return data ? normalizeAgendaItem(data as AgendaItemRow) : null;
-		})(),
-	]);
 
 	if (workflowResult.status === "fulfilled" && workflowResult.value) {
 		return workflowResult.value;

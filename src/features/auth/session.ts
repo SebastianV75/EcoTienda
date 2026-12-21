@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 
 import type { AppRole } from "@/types/auth";
+import type { WorkerSummary } from "@/types/worker";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -27,21 +28,44 @@ export function getUserRole(
 	return isAppRole(appRole) ? appRole : null;
 }
 
-async function getWorkerLinkedRole(userId: string) {
+const getWorkerLinkedRole = cache(async (userId: string) => {
 	const supabase = createSupabaseAdminClient();
 	const { data, error } = await supabase
 		.from("workers")
-		.select("role, active, full_name, phone")
+		.select("id, role, active, full_name, phone")
 		.eq("auth_user_id", userId)
 		.maybeSingle();
 
 	return {
+		id: typeof data?.id === "string" ? data.id : null,
 		exists: Boolean(data),
 		active: data?.active === true,
 		role: normalizeWorkerRole(data?.role),
 		fullName: typeof data?.full_name === "string" ? data.full_name : "",
 		phone: typeof data?.phone === "string" ? data.phone : "",
 		error: Boolean(error),
+	};
+});
+
+/** Worker linked to an auth user; shares the request-scoped lookup of getCurrentUser. */
+export async function getLinkedWorker(
+	userId: string,
+): Promise<WorkerSummary | null> {
+	const worker = await getWorkerLinkedRole(userId);
+
+	if (worker.error) {
+		throw new Error("No se pudo cargar el trabajador vinculado.");
+	}
+
+	if (!worker.id || !worker.role) {
+		return null;
+	}
+
+	return {
+		id: worker.id,
+		full_name: worker.fullName,
+		role: worker.role,
+		active: worker.active,
 	};
 }
 

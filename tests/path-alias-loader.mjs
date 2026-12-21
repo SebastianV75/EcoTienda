@@ -5,6 +5,8 @@ import ts from "typescript";
 
 const extensionCandidates = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 const stubbedSpecifiers = new Map([
+	// Bundler-only marker; it has no runtime behavior.
+	["server-only", "data:text/javascript,"],
 	["next/link", new URL("./stubs/next-link.mjs", import.meta.url).href],
 	["next/image", new URL("./stubs/next-image.mjs", import.meta.url).href],
 	[
@@ -54,6 +56,11 @@ export async function resolve(specifier, context, nextResolve) {
 			url: stubbedSpecifiers.get(specifier),
 			shortCircuit: true,
 		};
+	}
+
+	// next has no exports map, so Node needs the explicit file extension.
+	if (specifier === "next/server") {
+		return nextResolve("next/server.js", context);
 	}
 
 	if (specifier.startsWith("@/")) {

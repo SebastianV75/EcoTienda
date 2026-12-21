@@ -73,26 +73,21 @@ export default async function EditAgendaItemPage({
 }) {
 	const user = await requireRole(["admin", "administrative"]);
 	const { id } = await params;
-	const item = await getAgendaItemById(id);
+	const [item, workersResult] = await Promise.all([
+		getAgendaItemById(id),
+		getActiveWorkers().catch(() => null),
+	]);
 
 	if (!item) {
 		notFound();
 	}
 
-	let workers: Awaited<ReturnType<typeof getActiveWorkers>> = [];
-	let workersNotice: string | null = null;
+	const workers = workersResult ?? [];
 
-	try {
-		workers = await getActiveWorkers();
-	} catch {
-		workersNotice =
-			"No hay trabajadores activos disponibles en este momento. Necesitas al menos uno para guardar estos cambios.";
-	}
-
-	if (!workersNotice && workers.length === 0) {
-		workersNotice =
-			"No hay trabajadores activos disponibles en este momento. Necesitas al menos uno para guardar estos cambios.";
-	}
+	const workersNotice =
+		workers.length === 0
+			? "No hay trabajadores activos disponibles en este momento. Necesitas al menos uno para guardar estos cambios."
+			: null;
 
 	const splitName = splitFullName(item.contact_name ?? item.titulo);
 	const workTypeSelection = inferWorkTypeChoice(item.work_type ?? "");

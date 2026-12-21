@@ -4,51 +4,39 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { normalizeWorkerRole } from "@/features/auth/role-rules";
 import { isMissingWorkerEmailColumnError } from "@/features/workers/schema";
-import type {
-	WorkerAccessStatus,
-	WorkerRecord,
-	WorkerSummary,
-} from "@/types/worker";
+import { getAccessStatuses } from "@/features/workers/access-status";
+import type { WorkerRecord, WorkerSummary } from "@/types/worker";
 
-type WorkerRow = Omit<WorkerRecord, "accessStatus" | "role" | "email"> & {
+type WorkerProfile = Omit<WorkerRecord, "accessStatus">;
+
+type WorkerRow = Omit<WorkerProfile, "role" | "email"> & {
 	email?: string | null;
 	role: string;
 };
 
-async function getAccessStatus(
-	authUserId: string | null,
-): Promise<WorkerAccessStatus> {
-	if (!authUserId) {
-		return "none";
-	}
-
-	const admin = createSupabaseAdminClient();
-	try {
-		const { data, error } = await admin.auth.admin.getUserById(authUserId);
-
-		if (error || !data?.user) {
-			return "unknown";
-		}
-
-		return data.user.confirmed_at ? "linked" : "pending";
-	} catch {
-		return "unknown";
-	}
-}
-
-async function normalizeWorker(row: WorkerRow): Promise<WorkerRecord> {
+function normalizeWorker(row: WorkerRow): WorkerProfile {
 	const role = normalizeWorkerRole(row.role);
 
 	if (!role) {
 		throw new Error("El trabajador tiene un rol inválido.");
 	}
 
-	return {
-		...row,
-		email: row.email ?? null,
-		role,
-		accessStatus: await getAccessStatus(row.auth_user_id),
-	};
+	return { ...row, email: row.email ?? null, role };
+}
+
+async function withAccessStatus(rows: WorkerRow[]): Promise<WorkerRecord[]> {
+	const workers = rows.map(normalizeWorker);
+	const linkedIds = workers.flatMap((worker) => worker.auth_user_id ?? []);
+	const statuses = await getAccessStatuses(linkedIds, (params) =>
+		createSupabaseAdminClient().auth.admin.listUsers(params),
+	);
+
+	return workers.map((worker) => ({
+		...worker,
+		accessStatus: worker.auth_user_id
+			? (statuses.get(worker.auth_user_id) ?? "unknown")
+			: "none",
+	}));
 }
 
 const workerSelect =
@@ -93,9 +81,7 @@ export const getWorkers = cache(async (query?: string) => {
 			throw new Error("No se pudieron cargar los trabajadores.");
 		}
 
-		return Promise.all(
-			(legacyResult.data ?? []).map((row) => normalizeWorker(row as WorkerRow)),
-		);
+		return withAccessStatus((legacyResult.data ?? []) as WorkerRow[]);
 	}
 
 	const { data, error } = result;
@@ -104,7 +90,7 @@ export const getWorkers = cache(async (query?: string) => {
 		throw new Error("No se pudieron cargar los trabajadores.");
 	}
 
-	return Promise.all((data ?? []).map((row) => normalizeWorker(row as WorkerRow)));
+	return withAccessStatus((data ?? []) as WorkerRow[]);
 });
 
 export const getActiveWorkers = cache(async (): Promise<WorkerSummary[]> => {
@@ -150,29 +136,4 @@ export const getWorkerById = cache(async (id: string) => {
 	}
 
 	return normalizeWorker(data as WorkerRow);
-});
-
-export const getWorkerByAuthUserId = cache(async (authUserId: string) => {
-	const supabase = await createSupabaseServerClient();
-	let result = await supabase
-		.from("workers")
-		.select(workerSelect)
-		.eq("auth_user_id", authUserId)
-		.maybeSingle();
-
-	if (isMissingWorkerEmailColumnError(result.error)) {
-		result = await supabase
-			.from("workers")
-			.select(legacyWorkerSelect)
-			.eq("auth_user_id", authUserId)
-			.maybeSingle();
-	}
-
-	const { data, error } = result;
-
-	if (error) {
-		throw new Error("No se pudo cargar el trabajador vinculado.");
-	}
-
-	return data ? normalizeWorker(data as WorkerRow) : null;
 });

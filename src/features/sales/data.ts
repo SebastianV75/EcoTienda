@@ -58,21 +58,23 @@ export const getSales = cache(
 		>();
 
 		if (trabajoIds.length > 0) {
-			const { data: saleStagesData } = await supabase
-				.from("trabajo_sale_stage")
-				.select(
-					"id, trabajo_id, confirmed_on, agreed_amount, completed_at, notes",
-				)
-				.in("trabajo_id", trabajoIds);
+			const [{ data: saleStagesData }, { data: quotationsData }] =
+				await Promise.all([
+					supabase
+						.from("trabajo_sale_stage")
+						.select(
+							"id, trabajo_id, confirmed_on, agreed_amount, completed_at, notes",
+						)
+						.in("trabajo_id", trabajoIds),
+					supabase
+						.from("quotations")
+						.select("id, trabajo_id, quotation_number, total")
+						.in("trabajo_id", trabajoIds),
+				]);
 
 			for (const saleStage of (saleStagesData ?? []) as SaleStageRow[]) {
 				saleStageByTrabajoId.set(saleStage.trabajo_id, saleStage);
 			}
-
-			const { data: quotationsData } = await supabase
-				.from("quotations")
-				.select("id, trabajo_id, quotation_number, total")
-				.in("trabajo_id", trabajoIds);
 
 			for (const quotation of quotationsData ?? []) {
 				if (quotation.trabajo_id) {
