@@ -450,69 +450,33 @@ export async function updateQuotationAction(
 	}
 
 	const items = itemsResult.items;
-	const { subtotal, total } = calculateQuotationTotals(items);
-
 	const supabase = await createSupabaseServerClient();
 
-	const { error: quotationError, count } = await supabase
-		.from("quotations")
-		.update(
-			{
-				trabajo_id: trabajoId || null,
-				supplier_name: supplierName,
-				project: project || null,
-				status: status || null,
-				terms_and_conditions: termsAndConditions || null,
-				order_deadline: orderDeadline || null,
-				expected_delivery: expectedDelivery || null,
-				subtotal,
-				total,
-			},
-			{ count: "exact" },
-		)
-		.eq("id", quotationId);
+	// La función guarda la cotización y reemplaza sus productos en una sola
+	// transacción: si algo falla, se conservan los datos anteriores.
+	const { data: savedQuotationId, error: quotationError } = await supabase.rpc(
+		"save_quotation_draft",
+		{
+			p_quotation_id: quotationId,
+			p_trabajo_id: trabajoId || null,
+			p_quotation_number: null,
+			p_supplier_name: supplierName,
+			p_project: project,
+			p_status: status || "draft",
+			p_terms_and_conditions: termsAndConditions || null,
+			p_order_deadline: orderDeadline || null,
+			p_expected_delivery: expectedDelivery || null,
+			p_items: items,
+		},
+	);
 
-	if (quotationError || count !== 1) {
-		if (quotationError) {
-			logQuotationDatabaseError(
-				"updateQuotationAction quotation",
-				quotationError,
-			);
-		} else {
-			console.error(
-				"[updateQuotationAction] No se actualizó exactamente una cotización.",
-				{ quotationId, count },
-			);
-		}
+	if (quotationError || !savedQuotationId) {
+		logQuotationDatabaseError("updateQuotationAction atomic", quotationError);
 		return {
 			error: isUniqueViolation(quotationError)
 				? "Este trabajo ya tiene otra cotización vinculada."
-				: "No se pudo actualizar la cotización.",
+				: "No se pudo actualizar la cotización. Los datos anteriores no cambiaron.",
 		};
-	}
-
-	// Eliminar items existentes
-	const { error: deleteError } = await supabase
-		.from("quotation_items")
-		.delete()
-		.eq("quotation_id", quotationId);
-
-	if (deleteError) {
-		return { error: "No se pudieron actualizar los productos." };
-	}
-
-	// Insertar nuevos items
-	if (items.length > 0) {
-		const itemsWithQuotationId = toQuotationItemRows(quotationId, items);
-
-		const { error: itemsError } = await supabase
-			.from("quotation_items")
-			.insert(itemsWithQuotationId);
-
-		if (itemsError) {
-			logQuotationDatabaseError("updateQuotationAction items", itemsError);
-			return { error: "No se pudieron actualizar los productos." };
-		}
 	}
 
 	try {
