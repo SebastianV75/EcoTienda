@@ -28,7 +28,7 @@ export function FilterBar({
 				>
 					{expanded ? "Ocultar filtros" : "Mostrar filtros"}
 					{activeCount > 0 && (
-						<span className="ml-2 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-xs text-white">
+						<span className="ml-2 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-xs text-white">
 							{activeCount}
 						</span>
 					)}

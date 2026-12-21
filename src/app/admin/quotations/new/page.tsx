@@ -77,7 +77,7 @@ export default async function NewQuotationPage({
 						</p>
 						<Link
 							href={`/admin/quotations/${linkedQuotation.id}/edit`}
-							className="mt-3 inline-flex rounded-full bg-[var(--brand)] px-4 py-2 font-medium text-white"
+							className="mt-3 inline-flex rounded-full bg-[var(--brand-action)] px-4 py-2 font-medium text-white"
 						>
 							Editar cotización existente
 						</Link>

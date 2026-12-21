@@ -60,7 +60,7 @@ export function SetPasswordForm() {
 			<ActionButton
 				type="submit"
 				pendingLabel="Guardando..."
-				className="w-full rounded-full bg-[linear-gradient(180deg,var(--brand),var(--brand-strong))] px-5 py-3.5 font-semibold text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-70"
+				className="w-full rounded-full bg-[linear-gradient(180deg,var(--brand-action),var(--brand-strong))] px-5 py-3.5 font-semibold text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-70"
 			>
 				Guardar contraseña y entrar
 			</ActionButton>

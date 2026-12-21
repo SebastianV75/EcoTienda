@@ -32,7 +32,7 @@ export function StageProgressIndicator({
 								size === "sm" ? "h-5 w-5" : "h-6 w-6"
 							} ${
 								isCompleted
-									? "bg-emerald-500 text-white"
+									? "bg-emerald-700 text-white"
 									: isCurrent
 										? "bg-blue-500 text-white ring-2 ring-blue-200"
 										: "bg-gray-200 text-gray-400"

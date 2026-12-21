@@ -30,7 +30,7 @@ export function ConfirmQuotationButton({
 				<ActionButton
 					type="submit"
 					pendingLabel="Confirmando..."
-					className="inline-flex min-h-[42px] items-center justify-center rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white shadow-[0_14px_28px_rgba(47,179,20,0.2)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
+					className="inline-flex min-h-[42px] items-center justify-center rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white shadow-[0_14px_28px_rgba(47,179,20,0.2)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
 				>
 					Confirmar cotización y pasar a Venta
 				</ActionButton>

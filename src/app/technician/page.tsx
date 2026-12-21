@@ -2,10 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell";
-import { getCurrentUser, requireRole } from "@/features/auth/session";
+import { getCurrentUser, getLinkedWorker, requireRole } from "@/features/auth/session";
 import { getTrabajosForList } from "@/features/trabajos/data";
 import { VisitContactDetails } from "@/features/trabajos/components/visit-contact-details";
-import { getWorkerByAuthUserId } from "@/features/workers/data";
 import { hasSupabaseEnv } from "@/lib/env";
 
 function formatAppointment(dateString: string | null) {
@@ -57,7 +56,7 @@ export default async function TechnicianPage() {
 		redirect("/auth/sign-in");
 	}
 
-	const worker = await getWorkerByAuthUserId(user.id);
+	const worker = await getLinkedWorker(user.id);
 
 	if (!worker) {
 		return (
@@ -365,7 +364,7 @@ function TrabajoCard({
 				{isVisitReady ? (
 					<Link
 						href={`/admin/visits/${trabajo.id}`}
-						className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-medium text-white transition-all hover:bg-emerald-700 active:scale-[0.98]"
+						className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-medium text-white transition-all hover:bg-emerald-800 active:scale-[0.98]"
 					>
 						<svg
 							className="h-5 w-5"

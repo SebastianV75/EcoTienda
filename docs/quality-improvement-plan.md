@@ -97,7 +97,7 @@ Esta entrega debe completarse antes de continuar ampliando Configuración u otro
 - [ ] Actualizar Next.js de `16.2.11` a una versión corregida compatible, comenzando por `16.3.0`.
 - [ ] Actualizar Wrangler y dependencias transitivas vulnerables.
 - [ ] Regenerar el lockfile.
-- [ ] Ejecutar build, pruebas y `npm audit` después de actualizar.
+- [ ] Ejecutar build, pruebas y `pnpm audit` después de actualizar.
 
 #### Criterio de finalización
 
@@ -142,9 +142,9 @@ Esta entrega debe completarse antes de continuar ampliando Configuración u otro
 La integración continua debe ejecutar:
 
 ```text
-npm run lint
-npm test
-npm run build
+pnpm lint
+pnpm test
+pnpm build
 ```
 
 #### Trabajo

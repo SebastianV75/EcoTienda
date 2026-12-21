@@ -1,7 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
-import { requireRole } from "@/features/auth/session";
-import { getWorkerByAuthUserId } from "@/features/workers/data";
+import { getLinkedWorker, requireRole } from "@/features/auth/session";
 
 import { getTrabajoVisitaById } from "./data";
 import { canAccessAssignedVisit } from "./visit-contact";
@@ -15,7 +14,7 @@ export async function loadAuthorizedVisitWork(trabajoId: string) {
 	}
 
 	if (user.role === "technician") {
-		const worker = await getWorkerByAuthUserId(user.id);
+		const worker = await getLinkedWorker(user.id);
 
 		if (
 			!canAccessAssignedVisit(user.role, worker, work.agenda?.assignee_worker_id)

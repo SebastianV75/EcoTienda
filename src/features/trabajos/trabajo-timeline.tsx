@@ -19,7 +19,7 @@ function getNodeStyles({
 	isCurrent: boolean;
 }) {
 	if (isCompleted) {
-		return "border-2 border-[var(--brand)] bg-[var(--brand)] text-white shadow-[0_0_0_3px_rgba(47,179,20,0.15)]";
+		return "border-2 border-[var(--brand-action)] bg-[var(--brand-action)] text-white shadow-[0_0_0_3px_rgba(47,179,20,0.15)]";
 	}
 
 	if (isCurrent) {
@@ -126,7 +126,7 @@ export function TrabajoTimeline({
 								</div>
 								<div className="flex-1">
 									<p
-										className={`text-xs font-medium ${isCurrent ? "text-[var(--brand-deep)] font-semibold" : isCompleted ? "text-[var(--brand)]" : "text-[var(--muted)]"}`}
+										className={`text-xs font-medium ${isCurrent ? "text-[var(--brand-deep)] font-semibold" : isCompleted ? "text-[var(--brand-strong)]" : "text-[var(--muted)]"}`}
 									>
 										{label}
 									</p>
@@ -159,7 +159,7 @@ export function TrabajoTimeline({
 											{getStageIcon(stage, isCompleted, isCurrent)}
 										</div>
 										<p
-											className={`mt-1.5 text-xs font-medium leading-tight ${isCurrent ? "text-[var(--brand-deep)] font-semibold" : isCompleted ? "text-[var(--brand)]" : "text-[var(--muted)]"}`}
+											className={`mt-1.5 text-xs font-medium leading-tight ${isCurrent ? "text-[var(--brand-deep)] font-semibold" : isCompleted ? "text-[var(--brand-strong)]" : "text-[var(--muted)]"}`}
 										>
 											{label}
 										</p>
