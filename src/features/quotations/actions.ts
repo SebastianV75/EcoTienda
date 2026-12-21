@@ -27,6 +27,9 @@ export type DraftSaveState = {
 	error?: string;
 };
 
+const LINKED_SALE_ERROR =
+	"Esta cotización está vinculada a una venta y no se puede eliminar. La cotización y sus productos no cambiaron.";
+
 function getString(formData: FormData, key: string) {
 	return formData.get(key)?.toString().trim() ?? "";
 }
@@ -53,22 +56,39 @@ export async function deleteQuotationAction(
 	await requireRole(["admin", "administrative"]);
 	const supabase = await createSupabaseServerClient();
 
-	const { error: itemsError } = await supabase
-		.from("quotation_items")
-		.delete()
-		.eq("quotation_id", id);
+	const { data: linkedSale, error: linkedSaleError } = await supabase
+		.from("trabajo_sale_stage")
+		.select("trabajo_id")
+		.eq("quotation_id", id)
+		.limit(1)
+		.maybeSingle();
 
-	if (itemsError) {
-		return { error: "No se pudieron eliminar los productos." };
+	if (linkedSaleError) {
+		logQuotationDatabaseError("deleteQuotationAction sale", linkedSaleError);
+		return { error: "No se pudo validar si la cotización tiene una venta." };
 	}
 
-	const { error: quotationError } = await supabase
+	if (linkedSale) {
+		return { error: LINKED_SALE_ERROR };
+	}
+
+	// Los productos se eliminan en cascada junto con la cotización. Borrarlos
+	// antes los perdería si la base de datos rechaza borrar la cotización.
+	const { data: deletedQuotation, error: quotationError } = await supabase
 		.from("quotations")
 		.delete()
-		.eq("id", id);
+		.eq("id", id)
+		.select("id")
+		.maybeSingle();
 
-	if (quotationError) {
-		return { error: "No se pudo eliminar la cotización." };
+	if (quotationError || !deletedQuotation) {
+		logQuotationDatabaseError("deleteQuotationAction", quotationError);
+		return {
+			error:
+				quotationError?.code === "23503"
+					? LINKED_SALE_ERROR
+					: "No se pudo eliminar la cotización.",
+		};
 	}
 
 	revalidatePath("/admin/quotations");
@@ -254,9 +274,14 @@ export async function confirmQuotationAction(
 }
 
 export async function createQuotationAction(
-	_previousState: QuotationActionState,
+	previousState: QuotationActionState,
 	formData: FormData,
 ): Promise<QuotationActionState> {
+	// El autoguardado ya creó esta cotización: se actualiza en vez de duplicarla.
+	if (getString(formData, "quotation_id")) {
+		return updateQuotationAction(previousState, formData);
+	}
+
 	await requireRole(["admin", "administrative"]);
 	const trabajoId = getString(formData, "trabajo_id");
 	const supplierName = getString(formData, "supplier_name");

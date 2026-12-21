@@ -19,6 +19,7 @@ import { QuotationHeader } from "@/features/quotations/quotation-header";
 import { QuotationTabs } from "@/features/quotations/quotation-tabs";
 import { QuotationTable } from "@/features/quotations/quotation-table";
 import { QuotationFooter } from "@/features/quotations/quotation-footer";
+import { createQuotationSaveQueue } from "@/features/quotations/quotation-save-queue";
 import type { QuotationItem } from "@/types/quotation";
 
 type EditQuotationFormProps = {
@@ -67,8 +68,19 @@ export function EditQuotationForm({
 }: EditQuotationFormProps) {
 	const isEditing = !!initialData.quotation_number;
 
+	const [enqueueSave] = useState(() =>
+		createQuotationSaveQueue(initialData.quotation_id ?? null),
+	);
 	const [state, formAction, isPending] = useActionState(
-		isEditing ? updateQuotationAction : createQuotationAction,
+		(previousState: QuotationActionState, data: FormData) =>
+			enqueueSave(async (quotationId) => {
+				data.set("quotation_id", quotationId ?? "");
+				const result = await (isEditing
+					? updateQuotationAction(previousState, data)
+					: createQuotationAction(previousState, data));
+				if (result.error) hasChangesRef.current = true;
+				return result;
+			}),
 		initialState,
 	);
 	const [, startTransition] = useTransition();
@@ -76,17 +88,12 @@ export function EditQuotationForm({
 		(initialData.supplier_name ?? "").trim() ? "products" : "other",
 	);
 	const [items, setItems] = useState<QuotationItem[]>(initialData.items);
-	const [quotationId, setQuotationId] = useState<string | null>(
-		initialData.quotation_id ?? null,
-	);
 	const [lastSaved, setLastSaved] = useState<Date | null>(null);
 	const [draftError, setDraftError] = useState<string | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
 	const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-	const draftSavePromiseRef = useRef<Promise<void> | null>(null);
 	const hasChangesRef = useRef(false);
 	const itemsRef = useRef(items);
-	const quotationIdRef = useRef(quotationId);
 
 	// Estado controlado para todos los campos del formulario
 	const [formData, setFormData] = useState({
@@ -108,31 +115,6 @@ export function EditQuotationForm({
 		itemsRef.current = items;
 	}, [items]);
 
-	useEffect(() => {
-		quotationIdRef.current = quotationId;
-	}, [quotationId]);
-
-	function startDraftSave() {
-		const previousSave = draftSavePromiseRef.current ?? Promise.resolve();
-		const nextSave = previousSave
-			.catch(() => undefined)
-			.then(() => saveDraft());
-
-		draftSavePromiseRef.current = nextSave;
-		void nextSave.then(
-			() => {
-				if (draftSavePromiseRef.current === nextSave) {
-					draftSavePromiseRef.current = null;
-				}
-			},
-			() => {
-				if (draftSavePromiseRef.current === nextSave) {
-					draftSavePromiseRef.current = null;
-				}
-			},
-		);
-	}
-
 	function scheduleDraftSave() {
 		if (saveTimeoutRef.current) {
 			clearTimeout(saveTimeoutRef.current);
@@ -140,18 +122,18 @@ export function EditQuotationForm({
 
 		saveTimeoutRef.current = setTimeout(() => {
 			saveTimeoutRef.current = null;
-			startDraftSave();
+			void enqueueSave(saveDraft);
 		}, 2000);
 	}
 
-	async function saveDraft() {
+	async function saveDraft(quotationId: string | null) {
 		if (!hasChangesRef.current) return;
 
 		setIsSaving(true);
 		try {
 			const currentFormData = formDataRef.current;
 			const result = await saveDraftAction({
-				quotationId: quotationIdRef.current ?? undefined,
+				quotationId: quotationId ?? undefined,
 				trabajoId: currentFormData.trabajo_id || undefined,
 				supplierName: currentFormData.supplier_name || undefined,
 				project: currentFormData.project || undefined,
@@ -163,14 +145,12 @@ export function EditQuotationForm({
 			});
 
 			if (result.success) {
-				if (result.quotationId) {
-					setQuotationId(result.quotationId);
-				}
 				setLastSaved(new Date());
 				setDraftError(null);
 			} else {
 				setDraftError(result.error ?? "No se pudo guardar el borrador.");
 			}
+			return result;
 		} catch {
 			setDraftError("No se pudo guardar el borrador. Intenta de nuevo.");
 		} finally {
@@ -178,9 +158,8 @@ export function EditQuotationForm({
 		}
 	}
 
-	async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+	function handleSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		const form = event.currentTarget;
 
 		if (saveTimeoutRef.current) {
 			clearTimeout(saveTimeoutRef.current);
@@ -188,13 +167,9 @@ export function EditQuotationForm({
 		}
 
 		hasChangesRef.current = false;
-		const pendingDraftSave = draftSavePromiseRef.current;
-		if (pendingDraftSave) {
-			await pendingDraftSave;
-		}
-
+		const data = new FormData(event.currentTarget);
 		startTransition(() => {
-			formAction(new FormData(form));
+			formAction(data);
 		});
 	}
 
@@ -209,13 +184,13 @@ export function EditQuotationForm({
 			if (hasChangesRef.current) {
 				e.preventDefault();
 				e.returnValue = "";
-				void saveDraft();
+				void enqueueSave(saveDraft);
 			}
 		};
 
 		window.addEventListener("beforeunload", handleBeforeUnload);
 		return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-	}, []);
+	}, [enqueueSave]);
 
 	useEffect(() => {
 		return () => {
@@ -404,11 +379,6 @@ export function EditQuotationForm({
 					type="hidden"
 					name="quotation_number"
 					value={initialData.quotation_number ?? ""}
-				/>
-				<input
-					type="hidden"
-					name="quotation_id"
-					value={initialData.quotation_id ?? ""}
 				/>
 				<input type="hidden" name="trabajo_id" value={formData.trabajo_id} />
 				<input
