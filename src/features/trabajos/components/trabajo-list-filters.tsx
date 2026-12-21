@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTransition, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Input, Select } from "@/components/ui/field";
 import type { TrabajoListFilters } from "@/features/trabajos/data";
@@ -12,6 +12,8 @@ import {
 	trabajoStatuses,
 } from "@/types/trabajo";
 import type { WorkerSummary } from "@/types/worker";
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 const inputClassName =
 	"w-full rounded-full border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--foreground)] outline-none transition-[border-color,background-color,opacity,box-shadow] duration-200 ease-out placeholder:text-[var(--muted)]/70 focus:border-emerald-300 disabled:cursor-wait disabled:opacity-75";
@@ -55,22 +57,63 @@ export function TrabajoListFilters({
 	const [isPending, startTransition] = useTransition();
 	const [isExpanded, setIsExpanded] = useState(false);
 
-	function updateFilters(update: Partial<TrabajoListFilters>) {
+	const searchInputRef = useRef<HTMLInputElement>(null);
+	const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// Últimos filtros pedidos: la URL va por detrás mientras carga la lista.
+	const requestedParamsRef = useRef(searchParams.toString());
+	const urlQuery = searchParams.get("q") ?? "";
+
+	useEffect(() => {
+		if (!isPending) requestedParamsRef.current = searchParams.toString();
+	}, [isPending, searchParams]);
+
+	useEffect(() => {
+		// Refleja cambios externos (atrás, limpiar filtros) sin pisar lo que se escribe.
+		const input = searchInputRef.current;
+		if (!input || input === document.activeElement) return;
+		if (!isPending && !searchTimeoutRef.current) input.value = urlQuery;
+	}, [isPending, urlQuery]);
+
+	useEffect(() => cancelPendingSearch, []);
+
+	function cancelPendingSearch() {
+		if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+		searchTimeoutRef.current = null;
+	}
+
+	function navigate(params: URLSearchParams) {
+		cancelPendingSearch();
+		const queryString = params.toString();
+		if (queryString === requestedParamsRef.current) return;
+		requestedParamsRef.current = queryString;
 		startTransition(() => {
-			const next = buildFilterParams(
-				new URLSearchParams(searchParams.toString()),
-				update,
+			router.replace(
+				queryString ? `/admin/trabajos?${queryString}` : "/admin/trabajos",
+				{ scroll: false },
 			);
-			router.replace(`/admin/trabajos?${next.toString()}`, {
-				scroll: false,
-			});
 		});
 	}
 
+	function updateFilters(update: Partial<TrabajoListFilters>) {
+		navigate(
+			buildFilterParams(new URLSearchParams(requestedParamsRef.current), {
+				q: searchInputRef.current?.value.trim() || undefined,
+				...update,
+			}),
+		);
+	}
+
+	function scheduleSearch() {
+		cancelPendingSearch();
+		searchTimeoutRef.current = setTimeout(
+			() => updateFilters({}),
+			SEARCH_DEBOUNCE_MS,
+		);
+	}
+
 	function clearFilters() {
-		startTransition(() => {
-			router.replace("/admin/trabajos", { scroll: false });
-		});
+		if (searchInputRef.current) searchInputRef.current.value = "";
+		navigate(new URLSearchParams());
 	}
 
 	const activeFilterCount = [
@@ -104,24 +147,22 @@ export function TrabajoListFilters({
 							/>
 						</svg>
 						<Input
+							ref={searchInputRef}
 							id="trabajo-search"
 							type="text"
+							aria-label="Buscar trabajos"
 							defaultValue={initialFilters.q ?? ""}
 							placeholder="Buscar trabajos..."
-							className="w-full rounded-full border border-[var(--border-soft)] bg-white py-3 pl-11 pr-4 text-sm text-[var(--foreground)] outline-none transition duration-200 ease-out placeholder:text-[var(--muted)]/70 focus:border-emerald-300 focus:shadow-sm disabled:cursor-wait disabled:opacity-75"
-							disabled={isPending}
+							className="w-full rounded-full border border-[var(--border-soft)] bg-white py-3 pl-11 pr-4 text-sm text-[var(--foreground)] outline-none transition duration-200 ease-out placeholder:text-[var(--muted)]/70 focus:border-emerald-300 focus:shadow-sm"
 							onFocus={() => setIsExpanded(true)}
-							onChange={(event) =>
-								updateFilters({ q: event.target.value.trim() || undefined })
-							}
+							onChange={scheduleSearch}
 						/>
 					</div>
 					<button
 						type="button"
 						onClick={() => setIsExpanded(!isExpanded)}
-						className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--border-soft)] bg-white text-[var(--muted)] transition duration-200 ease-out hover:border-emerald-300 hover:text-emerald-600 disabled:cursor-wait disabled:opacity-75"
+						className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--border-soft)] bg-white text-[var(--muted)] transition duration-200 ease-out hover:border-emerald-300 hover:text-emerald-600"
 						aria-label="Mostrar filtros"
-						disabled={isPending}
 					>
 						<svg
 							className="h-5 w-5"

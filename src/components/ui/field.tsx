@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement } from "react";
 import type {
-	InputHTMLAttributes,
+	ComponentProps,
 	SelectHTMLAttributes,
 	TextareaHTMLAttributes,
 	ReactNode,
@@ -15,7 +15,7 @@ export function Input({
 	className,
 	type,
 	...props
-}: InputHTMLAttributes<HTMLInputElement>) {
+}: ComponentProps<"input">) {
 	return (
 		<input
 			{...props}
