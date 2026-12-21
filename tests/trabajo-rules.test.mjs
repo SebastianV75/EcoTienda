@@ -4,6 +4,7 @@ import test from "node:test";
 import {
 	canAdvanceTrabajoStage,
 	canCompleteTrabajoVenta,
+	isTrabajoDescargablesReady,
 	isTrabajoSaleStageComplete,
 	isTrabajoVisitaStageComplete,
 } from "../src/features/trabajos/rules.ts";
@@ -75,6 +76,24 @@ test("la visita requiere sus datos estructurales antes de completarse", () => {
 	assert.equal(isTrabajoVisitaStageComplete(base), true);
 	assert.equal(
 		isTrabajoVisitaStageComplete({ ...base, house_attributes: {} }),
+		false,
+	);
+});
+
+test("descargables se puede completar cuando la venta ya está completada", () => {
+	const venta_completed_at = "2026-01-01T00:00:00.000Z";
+	for (const current_stage of ["venta", "descargables"]) {
+		assert.equal(
+			isTrabajoDescargablesReady({ current_stage, venta_completed_at }),
+			true,
+		);
+		assert.equal(
+			isTrabajoDescargablesReady({ current_stage, venta_completed_at: null }),
+			false,
+		);
+	}
+	assert.equal(
+		isTrabajoDescargablesReady({ current_stage: "cotizacion", venta_completed_at }),
 		false,
 	);
 });

@@ -27,6 +27,12 @@ export function TrabajoStageSection({
 	expandable = true,
 }: TrabajoStageSectionProps) {
 	const [isOpen, setIsOpen] = useState(() => isCurrentStage || !expandable);
+	const [wasCurrentStage, setWasCurrentStage] = useState(isCurrentStage);
+	if (isCurrentStage !== wasCurrentStage) {
+		// Al avanzar de etapa, abre la sección que ahora toca completar.
+		setWasCurrentStage(isCurrentStage);
+		if (isCurrentStage) setIsOpen(true);
+	}
 	const contentId = useId();
 	const stageInitial = trabajoStageLabels[stage].slice(0, 1);
 	const statusLabel = isCompleted ? "Completado" : "Pendiente";

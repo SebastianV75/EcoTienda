@@ -752,6 +752,18 @@ export default async function TrabajoDetailPage({
 									</a>
 									<ContractSigningControls trabajoId={trabajo.id} />
 								</div>
+								{/* Confirmar desde el listado de cotizaciones crea la venta sin completar la etapa. */}
+								{currentStage === "venta" && !trabajo.venta_completed_at ? (
+									<VentaForm
+										trabajoId={trabajo.id}
+										quotationId={trabajo.venta.quotation_id}
+										defaultValues={{
+											confirmed_on: trabajo.venta.confirmed_on,
+											agreed_amount: Number(trabajo.venta.agreed_amount),
+											notes: trabajo.venta.notes,
+										}}
+									/>
+								) : null}
 							</div>
 						)}
 						{currentStage === "venta" ? (
