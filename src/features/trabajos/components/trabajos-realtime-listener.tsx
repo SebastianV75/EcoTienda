@@ -4,12 +4,20 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+	createThrottledCallback,
+	REALTIME_REFRESH_INTERVAL_MS,
+} from "@/lib/throttle";
 
 export function TrabajosRealtimeListener() {
 	const router = useRouter();
 
 	useEffect(() => {
 		const supabase = createSupabaseBrowserClient();
+		const refresh = createThrottledCallback(
+			() => router.refresh(),
+			REALTIME_REFRESH_INTERVAL_MS,
+		);
 
 		const channel = supabase
 			.channel("trabajos-changes")
@@ -22,12 +30,13 @@ export function TrabajosRealtimeListener() {
 				},
 				() => {
 					// Invalida la cache del App Router para refrescar la lista actual
-					router.refresh();
+					refresh.schedule();
 				},
 			)
 			.subscribe();
 
 		return () => {
+			refresh.cancel();
 			supabase.removeChannel(channel);
 		};
 	}, [router]);

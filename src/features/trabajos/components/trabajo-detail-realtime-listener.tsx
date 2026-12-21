@@ -4,6 +4,10 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+	createThrottledCallback,
+	REALTIME_REFRESH_INTERVAL_MS,
+} from "@/lib/throttle";
 
 type TrabajoDetailRealtimeListenerProps = {
 	trabajoId: string;
@@ -16,6 +20,10 @@ export function TrabajoDetailRealtimeListener({
 
 	useEffect(() => {
 		const supabase = createSupabaseBrowserClient();
+		const refresh = createThrottledCallback(
+			() => router.refresh(),
+			REALTIME_REFRESH_INTERVAL_MS,
+		);
 
 		const channel = supabase
 			.channel(`trabajo-detail-${trabajoId}`)
@@ -42,12 +50,13 @@ export function TrabajoDetailRealtimeListener({
 				},
 				() => {
 					// Refrescar el detalle si el trabajo cambió
-					router.refresh();
+					refresh.schedule();
 				},
 			)
 			.subscribe();
 
 		return () => {
+			refresh.cancel();
 			supabase.removeChannel(channel);
 		};
 	}, [router, trabajoId]);
