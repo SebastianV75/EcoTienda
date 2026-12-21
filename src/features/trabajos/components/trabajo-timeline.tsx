@@ -25,9 +25,9 @@ export function TrabajoTimeline({ currentStage, completedStages }: TrabajoTimeli
 									<div
 										className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
 											isCompleted
-												? "bg-[var(--brand)] border-[var(--brand)] text-white"
+												? "bg-[var(--brand-action)] border-[var(--brand-action)] text-white"
 												: isCurrent
-												? "bg-white border-[var(--brand)] text-[var(--brand)] shadow-[0_0_0_2px_rgba(13,79,46,0.15)]"
+												? "bg-white border-[var(--brand)] text-[var(--brand-strong)] shadow-[0_0_0_2px_rgba(13,79,46,0.15)]"
 												: "bg-white border-[var(--border-soft)] text-[var(--muted)]"
 										}`}
 									>
@@ -91,9 +91,9 @@ export function TrabajoTimeline({ currentStage, completedStages }: TrabajoTimeli
 									<div
 										className={`relative z-10 flex h-16 w-16 items-center justify-center rounded-full border-4 transition-all ${
 											isCompleted
-												? "bg-[var(--brand)] border-[var(--brand)] text-white"
+												? "bg-[var(--brand-action)] border-[var(--brand-action)] text-white"
 												: isCurrent
-												? "bg-white border-[var(--brand)] text-[var(--brand)] shadow-[0_0_0_3px_rgba(13,79,46,0.15)]"
+												? "bg-white border-[var(--brand)] text-[var(--brand-strong)] shadow-[0_0_0_3px_rgba(13,79,46,0.15)]"
 												: "bg-white border-[var(--border-soft)] text-[var(--muted)]"
 										}`}
 									>

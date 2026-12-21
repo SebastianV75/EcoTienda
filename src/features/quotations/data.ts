@@ -95,7 +95,7 @@ export const getQuotations = cache(async (query?: string) => {
 	let request = supabase
 		.from("quotations")
 		.select(
-			"id, quotation_number, trabajo_id, supplier_name, project, subtotal, total, status, created_at, pdf_url, trabajo:trabajos(current_stage, status)",
+			"id, quotation_number, trabajo_id, supplier_name, project, subtotal, total, status, created_at, pdf_url, trabajo:trabajos(current_stage, status), items:quotation_items(amount)",
 		)
 		.order("created_at", { ascending: false });
 
@@ -114,50 +114,23 @@ export const getQuotations = cache(async (query?: string) => {
 		throw new Error("No se pudieron cargar las cotizaciones.");
 	}
 
-	const quotations = (data ?? []).map((quotation) => {
-		const linkedTrabajo = Array.isArray(quotation.trabajo)
-			? quotation.trabajo[0]
-			: quotation.trabajo;
+	return (data ?? []).flatMap(({ trabajo, items, ...quotation }) => {
+		const linkedTrabajo = Array.isArray(trabajo) ? trabajo[0] : trabajo;
+		if (linkedTrabajo?.status === "archived") {
+			return [];
+		}
 
-		return {
-			...quotation,
-			current_stage: linkedTrabajo?.current_stage ?? null,
-		};
-	}) as QuotationListItem[];
-	const visibleQuotations = quotations.filter((quotation, index) => {
-		const linkedTrabajo = Array.isArray(data?.[index]?.trabajo)
-			? data?.[index]?.trabajo[0]
-			: data?.[index]?.trabajo;
-		return linkedTrabajo?.status !== "archived";
+		return [
+			{
+				...quotation,
+				current_stage: linkedTrabajo?.current_stage ?? null,
+				...calculateQuotationTotals(
+					(items ?? []).map((item) => ({ amount: Number(item.amount) })),
+					Number(quotation.subtotal),
+				),
+			} as QuotationListItem,
+		];
 	});
-	if (visibleQuotations.length === 0) {
-		return visibleQuotations;
-	}
-
-	const quotationIds = visibleQuotations.map((quotation) => quotation.id);
-	const { data: itemRows, error: itemRowsError } = await supabase
-		.from("quotation_items")
-		.select("quotation_id, amount")
-		.in("quotation_id", quotationIds);
-
-	if (itemRowsError) {
-		throw new Error("No se pudieron cargar los productos de las cotizaciones.");
-	}
-
-	const itemsByQuotation = new Map<string, Array<{ amount: number }>>();
-	for (const item of itemRows ?? []) {
-		const items = itemsByQuotation.get(item.quotation_id) ?? [];
-		items.push({ amount: Number(item.amount) });
-		itemsByQuotation.set(item.quotation_id, items);
-	}
-
-	return visibleQuotations.map((quotation) => ({
-		...quotation,
-		...calculateQuotationTotals(
-			itemsByQuotation.get(quotation.id) ?? [],
-			Number(quotation.subtotal),
-		),
-	}));
 });
 
 export const getQuotationById = cache(async (id: string) => {
@@ -200,41 +173,24 @@ export const getQuotationById = cache(async (id: string) => {
 
 export const getQuotationByTrabajoId = cache(async (trabajoId: string) => {
 	const supabase = await createSupabaseServerClient();
-	const { data: trabajo } = await supabase
-		.from("trabajos")
-		.select("status")
-		.eq("id", trabajoId)
-		.maybeSingle();
-
-	if (trabajo?.status === "archived") {
-		return null;
-	}
-
-	const { data: quotation, error } = await supabase
+	const { data, error } = await supabase
 		.from("quotations")
-		.select("id, quotation_number, status, subtotal, total, pdf_url")
+		.select(
+			"id, quotation_number, status, subtotal, total, pdf_url, trabajo:trabajos(status), items:quotation_items(amount)",
+		)
 		.eq("trabajo_id", trabajoId)
 		.order("created_at", { ascending: false })
 		.limit(1)
 		.maybeSingle();
 
-	if (error || !quotation) {
+	if (error || !data) {
 		return null;
 	}
 
-	const { data: items, error: itemsError } = await supabase
-		.from("quotation_items")
-		.select("amount")
-		.eq("quotation_id", quotation.id);
-
-	if (itemsError) {
-		return quotation as {
-			id: string;
-			quotation_number: string | null;
-			status: string;
-			total: number;
-			pdf_url: string | null;
-		};
+	const { trabajo, items, ...quotation } = data;
+	const linkedTrabajo = Array.isArray(trabajo) ? trabajo[0] : trabajo;
+	if (linkedTrabajo?.status === "archived") {
+		return null;
 	}
 
 	const { total } = calculateQuotationTotals(
@@ -242,10 +198,7 @@ export const getQuotationByTrabajoId = cache(async (trabajoId: string) => {
 		Number(quotation.subtotal),
 	);
 
-	return {
-		...quotation,
-		total,
-	} as {
+	return { ...quotation, total } as {
 		id: string;
 		quotation_number: string | null;
 		status: string;

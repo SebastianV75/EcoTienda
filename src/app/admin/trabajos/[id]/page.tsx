@@ -421,7 +421,7 @@ export default async function TrabajoDetailPage({
 									</div>
 									<a
 										href={`/api/trabajos/${trabajo.id}/visita`}
-										className="inline-flex items-center rounded-full bg-[var(--brand)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--brand-strong)]"
+										className="inline-flex items-center rounded-full bg-[var(--brand-action)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--brand-strong)]"
 										download
 									>
 										Descargar reporte PDF
@@ -571,14 +571,14 @@ export default async function TrabajoDetailPage({
 										{linkedQuotation.pdf_url && (
 											<a
 												href={`/api/quotations/${linkedQuotation.id}/pdf`}
-												className="rounded-full border border-[var(--brand)] bg-white px-4 py-2 text-sm font-medium text-[var(--brand)] transition duration-200 ease-out hover:bg-[var(--surface)]"
+												className="rounded-full border border-[var(--brand)] bg-white px-4 py-2 text-sm font-medium text-[var(--brand-strong)] transition duration-200 ease-out hover:bg-[var(--surface)]"
 											>
 												Descargar PDF
 											</a>
 										)}
 										<Link
 											href={`/admin/quotations/${linkedQuotation.id}/edit`}
-											className="rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
+											className="rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
 										>
 											Editar cotización
 										</Link>
@@ -830,7 +830,7 @@ export default async function TrabajoDetailPage({
 													{document.description}
 												</p>
 											</div>
-											<span className="mt-4 text-sm font-medium text-[var(--brand)]">
+											<span className="mt-4 text-sm font-medium text-[var(--brand-strong)]">
 												{document.key === "cfe"
 													? "Descargar PDF"
 													: "Abrir vista previa"}

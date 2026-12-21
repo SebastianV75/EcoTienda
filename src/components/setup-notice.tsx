@@ -28,7 +28,7 @@ export function SetupNotice() {
 					<div className="flex flex-wrap gap-3">
 						<Link
 							href="/auth/sign-in"
-							className="rounded-full bg-[var(--brand)] px-4 py-2.5 text-sm font-medium text-white shadow-[0_16px_30px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
+							className="rounded-full bg-[var(--brand-action)] px-4 py-2.5 text-sm font-medium text-white shadow-[0_16px_30px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
 						>
 							Ir al acceso
 						</Link>

@@ -425,7 +425,7 @@ export function EditQuotationForm({
 					<button
 						type="submit"
 						disabled={isPending}
-						className="rounded-full bg-[var(--brand)] px-6 py-3.5 font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
+						className="rounded-full bg-[var(--brand-action)] px-6 py-3.5 font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
 					>
 						{isPending
 							? "Guardando..."

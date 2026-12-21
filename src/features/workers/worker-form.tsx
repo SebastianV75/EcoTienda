@@ -159,7 +159,7 @@ export function WorkerForm({
 			<ActionButton
 				type="submit"
 					pendingLabel={mode === "create" ? "Enviando invitación..." : "Actualizando..."}
-				className="w-full rounded-full bg-[var(--brand)] px-5 py-3.5 font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
+				className="w-full rounded-full bg-[var(--brand-action)] px-5 py-3.5 font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
 			>
 					{mode === "create" ? "Crear y enviar invitación" : "Actualizar trabajador"}
 			</ActionButton>

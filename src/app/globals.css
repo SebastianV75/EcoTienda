@@ -7,6 +7,8 @@
   --surface-strong: #eef7ea;
   --border-soft: rgba(18, 49, 41, 0.09);
   --brand: #2fb314;
+  /* Brand green darkened for fills with white text (4.57:1, WCAG AA). */
+  --brand-action: #22880c;
   --brand-strong: #18770a;
   --brand-deep: #0d4f2e;
   --muted: #5e716b;
@@ -274,9 +276,9 @@ transform: none;
     min-height: 40px;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--brand);
+    border: 1px solid var(--brand-action);
     border-radius: 9999px;
-    background: var(--brand);
+    background: var(--brand-action);
     padding: 0.5rem 1rem;
     font-size: 0.875rem;
     font-weight: 600;

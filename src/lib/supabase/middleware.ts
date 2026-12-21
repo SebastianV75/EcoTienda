@@ -32,7 +32,10 @@ export async function updateSession(request: NextRequest) {
 		},
 	});
 
-	await supabase.auth.getUser();
+	// Only refreshes expired tokens and persists the cookies. No authorization is
+	// decided here: every page and action validates the user against Supabase Auth
+	// through getCurrentUser(), so calling getUser() too would duplicate that request.
+	await supabase.auth.getSession();
 
 	return response;
 }

@@ -100,7 +100,7 @@ export default async function CartaPoderPreviewPage({
 					action={
 						<Link
 							href="/admin/documents/trabajos?template=carta-poder"
-							className="inline-flex rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
+							className="inline-flex rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
 						>
 							Elegir trabajo
 						</Link>
@@ -127,7 +127,7 @@ export default async function CartaPoderPreviewPage({
 					action={
 						<Link
 							href="/admin/documents/trabajos?template=carta-poder"
-							className="inline-flex rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
+							className="inline-flex rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
 						>
 							Elegir otro trabajo
 						</Link>

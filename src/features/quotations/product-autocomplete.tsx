@@ -27,7 +27,7 @@ export function ProductAutocomplete({
 	value,
 	onChange,
 	placeholder = "Nombre del producto",
-	className = "",
+	className,
 }: ProductAutocompleteProps) {
 	const [isOpen, setIsOpen] = useState(false);
 	const [dropdownPos, setDropdownPos] = useState<DropdownPosition | null>(null);
@@ -121,9 +121,9 @@ export function ProductAutocomplete({
 		}
 	}
 
-	const inputClasses = className
-		? undefined
-		: "w-full rounded-[14px] border border-transparent bg-transparent px-2.5 py-1.5 text-sm outline-none transition duration-200 focus:border-emerald-300 focus:bg-white truncate";
+	const inputClasses =
+		className ||
+		"w-full rounded-[14px] border border-transparent bg-transparent px-2.5 py-1.5 text-sm outline-none transition duration-200 focus:border-emerald-300 focus:bg-white truncate";
 
 	return (
 		<>

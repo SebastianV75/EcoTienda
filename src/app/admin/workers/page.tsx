@@ -34,7 +34,7 @@ export default async function WorkersPage({
 							/>
 							<button
 								type="submit"
-								className="h-11 rounded-xl bg-[var(--brand-deep)] px-4 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand)] active:scale-[0.98]"
+								className="h-11 rounded-xl bg-[var(--brand-deep)] px-4 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.98]"
 							>
 								Buscar
 						</button>

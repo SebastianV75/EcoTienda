@@ -27,7 +27,7 @@ export function SurveySelect({ name, options, defaultValue = "", onChange }: Sur
 						onClick={() => handleSelect(option)}
 						className={`w-full rounded-[18px] border px-4 py-3 text-sm font-medium transition duration-200 ${
 							selected === option
-								? "border-[var(--brand)] bg-[var(--brand)] text-white"
+								? "border-[var(--brand-action)] bg-[var(--brand-action)] text-white"
 								: "border-[var(--border-soft)] bg-white text-[var(--brand-deep)] hover:border-[var(--brand)] hover:bg-[var(--surface)]"
 						}`}
 					>

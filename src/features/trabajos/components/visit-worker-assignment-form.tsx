@@ -64,7 +64,7 @@ export function VisitWorkerAssignmentForm({
 				<button
 					type="submit"
 					disabled={isPending || workers.length === 0}
-					className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-70"
+					className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-70"
 				>
 					{isPending ? "Guardando..." : "Guardar asignación"}
 				</button>
