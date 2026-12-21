@@ -2,7 +2,14 @@
 
 import { useActionState } from "react";
 
+import { submitPreservingValues } from "@/lib/form-submit";
+
 import { ImageUpload } from "./components/image-upload";
+import {
+	UploadTrackerProvider,
+	useUploadTracker,
+} from "./components/upload-tracker";
+import { VisitSubmitButton } from "./components/visit-submit-button";
 import { GoogleMapsPicker } from "./components/google-maps-picker";
 import { ToggleGroup } from "./components/toggle-group";
 import { SurveySelect } from "./components/survey-select";
@@ -57,125 +64,132 @@ export function PanelesSolaresForm({
 		savePanelesSolaresAction,
 		initialState,
 	);
+	const { pendingUploads, registerUpload } = useUploadTracker();
 
 	return (
-		<form action={formAction} className="space-y-5">
+		<form
+			action={formAction}
+			onSubmit={submitPreservingValues(formAction)}
+			className="space-y-5"
+		>
 			<input type="hidden" name="trabajo_id" value={trabajoId} />
 
-			<div className="space-y-5">
-				<SectionHeader>Datos Generales</SectionHeader>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="space-y-2.5">
-						<FieldLabel>Nombre de cliente</FieldLabel>
-						<input
-							type="text"
-							name="contact_name"
-							placeholder="Escribe aquí"
-							className={sectionFieldClass()}
-						/>
-					</div>
+			<UploadTrackerProvider value={registerUpload}>
+				<div className="space-y-5">
+					<SectionHeader>Datos Generales</SectionHeader>
+					<div className="grid gap-4 md:grid-cols-2">
+						<div className="space-y-2.5">
+							<FieldLabel>Nombre de cliente</FieldLabel>
+							<input
+								type="text"
+								name="contact_name"
+								placeholder="Escribe aquí"
+								className={sectionFieldClass()}
+							/>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Correo electrónico</FieldLabel>
-						<input
-							type="email"
-							name="email"
-							placeholder="Escribe aquí"
-							className={sectionFieldClass()}
-						/>
-					</div>
+						<div className="space-y-2.5">
+							<FieldLabel>Correo electrónico</FieldLabel>
+							<input
+								type="email"
+								name="email"
+								placeholder="Escribe aquí"
+								className={sectionFieldClass()}
+							/>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Número de teléfono</FieldLabel>
-						<input
-							type="text"
-							name="contact_phone"
-							placeholder="Escribe aquí"
-							className={sectionFieldClass()}
-						/>
-					</div>
+						<div className="space-y-2.5">
+							<FieldLabel>Número de teléfono</FieldLabel>
+							<input
+								type="text"
+								name="contact_phone"
+								placeholder="Escribe aquí"
+								className={sectionFieldClass()}
+							/>
+						</div>
 
-					<div className="space-y-2.5 md:col-span-2">
-						<FieldLabel>Ubicación</FieldLabel>
-						<GoogleMapsPicker
-							name="location"
-							googleMapsApiKey={googleMapsApiKey}
-						/>
+						<div className="space-y-2.5 md:col-span-2">
+							<FieldLabel>Ubicación</FieldLabel>
+							<GoogleMapsPicker
+								name="location"
+								googleMapsApiKey={googleMapsApiKey}
+							/>
+						</div>
 					</div>
 				</div>
-			</div>
 
-			<div className="space-y-5">
-				<SectionHeader>Datos Técnicos y Evidencia</SectionHeader>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="space-y-2.5">
-						<FieldLabel>Voltaje</FieldLabel>
-						<ToggleGroup name="voltage" options={["110v", "220v"]} />
-						<p className="text-xs text-[var(--muted)]">
-							Se puede observar en el medidor: F1 o F2
-						</p>
-					</div>
+				<div className="space-y-5">
+					<SectionHeader>Datos Técnicos y Evidencia</SectionHeader>
+					<div className="grid gap-4 md:grid-cols-2">
+						<div className="space-y-2.5">
+							<FieldLabel>Voltaje</FieldLabel>
+							<ToggleGroup name="voltage" options={["110v", "220v"]} />
+							<p className="text-xs text-[var(--muted)]">
+								Se puede observar en el medidor: F1 o F2
+							</p>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Foto del medidor</FieldLabel>
-						<ImageUpload
-							name="meter_photo"
-							trabajoId={trabajoId}
-							fieldName="meter_photo"
-						/>
-					</div>
+						<div className="space-y-2.5">
+							<FieldLabel>Foto del medidor</FieldLabel>
+							<ImageUpload
+								name="meter_photo"
+								trabajoId={trabajoId}
+								fieldName="meter_photo"
+							/>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Foto de casa</FieldLabel>
-						<ImageUpload
-							name="house_photo"
-							trabajoId={trabajoId}
-							fieldName="house_photo"
-						/>
-					</div>
+						<div className="space-y-2.5">
+							<FieldLabel>Foto de casa</FieldLabel>
+							<ImageUpload
+								name="house_photo"
+								trabajoId={trabajoId}
+								fieldName="house_photo"
+							/>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Foto del lugar donde va el evaporador</FieldLabel>
-						<ImageUpload
-							name="evaporator_photo"
-							trabajoId={trabajoId}
-							fieldName="evaporator_photo"
-						/>
-					</div>
+						<div className="space-y-2.5">
+							<FieldLabel>Foto del lugar donde va el evaporador</FieldLabel>
+							<ImageUpload
+								name="evaporator_photo"
+								trabajoId={trabajoId}
+								fieldName="evaporator_photo"
+							/>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Foto de donde va el compresor</FieldLabel>
-						<ImageUpload
-							name="compressor_photo"
-							trabajoId={trabajoId}
-							fieldName="compressor_photo"
-						/>
-					</div>
-				</div>
-			</div>
-
-			<div className="space-y-5">
-				<SectionHeader>Cierre de Inspección</SectionHeader>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="space-y-2.5">
-						<FieldLabel>Extra</FieldLabel>
-						<SurveySelect
-							name="extra"
-							options={["Base", "Extensión de línea", "Centro de carga", "N/A"]}
-						/>
-					</div>
-
-					<div className="space-y-2.5 md:col-span-2">
-						<FieldLabel>Nota</FieldLabel>
-						<textarea
-							name="notes"
-							rows={3}
-							placeholder="Escribe aquí"
-							className={sectionFieldClass()}
-						/>
+						<div className="space-y-2.5">
+							<FieldLabel>Foto de donde va el compresor</FieldLabel>
+							<ImageUpload
+								name="compressor_photo"
+								trabajoId={trabajoId}
+								fieldName="compressor_photo"
+							/>
+						</div>
 					</div>
 				</div>
-			</div>
+
+				<div className="space-y-5">
+					<SectionHeader>Cierre de Inspección</SectionHeader>
+					<div className="grid gap-4 md:grid-cols-2">
+						<div className="space-y-2.5">
+							<FieldLabel>Extra</FieldLabel>
+							<SurveySelect
+								name="extra"
+								options={["Base", "Extensión de línea", "Centro de carga", "N/A"]}
+							/>
+						</div>
+
+						<div className="space-y-2.5 md:col-span-2">
+							<FieldLabel>Nota</FieldLabel>
+							<textarea
+								name="notes"
+								rows={3}
+								placeholder="Escribe aquí"
+								className={sectionFieldClass()}
+							/>
+						</div>
+					</div>
+				</div>
+			</UploadTrackerProvider>
 
 			{state.error ? (
 				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -189,13 +203,10 @@ export function PanelesSolaresForm({
 				</p>
 			) : null}
 
-			<button
-				type="submit"
-				disabled={isPending}
-				className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[var(--brand)] px-5 py-3.5 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
-			>
-				{isPending ? "Guardando..." : "Guardar"}
-			</button>
+			<VisitSubmitButton
+				isPending={isPending}
+				pendingUploads={pendingUploads}
+			/>
 		</form>
 	);
 }

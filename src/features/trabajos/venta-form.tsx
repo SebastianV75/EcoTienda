@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { Input, Textarea } from "@/components/ui/field";
+import { submitPreservingValues } from "@/lib/form-submit";
 
 import {
 	saveTrabajoVentaAction,
@@ -37,7 +38,11 @@ export function VentaForm({
 	);
 
 	return (
-		<form action={formAction} className="space-y-4">
+		<form
+			action={formAction}
+			onSubmit={submitPreservingValues(formAction)}
+			className="space-y-4"
+		>
 			<Input type="hidden" name="trabajo_id" value={trabajoId} />
 			<Input type="hidden" name="quotation_id" value={quotationId} />
 

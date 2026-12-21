@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
+import { useReportUpload } from "./upload-tracker";
+
 const BUCKET_NAME = "visita-images";
 
 type ImageUploadProps = {
@@ -22,6 +24,7 @@ export function ImageUpload({
 	const [imageUrl, setImageUrl] = useState(defaultValue);
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	useReportUpload(uploading);
 	const cameraInputRef = useRef<HTMLInputElement>(null);
 	const galleryInputRef = useRef<HTMLInputElement>(null);
 
@@ -152,6 +155,12 @@ export function ImageUpload({
 					</button>
 				</div>
 			)}
+
+			{uploading ? (
+				<p role="status" className="text-xs text-[var(--muted)]">
+					Subiendo imagen...
+				</p>
+			) : null}
 
 			{error && (
 				<p className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
