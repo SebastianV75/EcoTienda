@@ -11,7 +11,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const variants = {
 	primary:
-		"bg-[var(--brand)] text-white shadow-[0_14px_30px_rgba(47,179,20,0.22)] hover:bg-[var(--brand-strong)] hover:shadow-[0_18px_36px_rgba(47,179,20,0.28)]",
+		"bg-[var(--brand-action)] text-white shadow-[0_14px_30px_rgba(47,179,20,0.22)] hover:bg-[var(--brand-strong)] hover:shadow-[0_18px_36px_rgba(47,179,20,0.28)]",
 	secondary:
 		"border border-[var(--border-soft)] bg-white text-[var(--brand-deep)] shadow-[var(--shadow-secondary)] hover:border-[rgba(13,79,46,0.18)] hover:bg-[var(--surface-strong)] hover:shadow-[var(--shadow-secondary-hover)]",
 	quiet:

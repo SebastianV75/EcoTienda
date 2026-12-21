@@ -102,7 +102,7 @@ export function AgendaCalendarSection({
 					</Link>
 					<Link
 						href="/agenda/new"
-						className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--brand)] px-4 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.98]"
+						className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--brand-action)] px-4 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.98]"
 					>
 						Nuevo trabajo
 					</Link>

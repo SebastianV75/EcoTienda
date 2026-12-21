@@ -56,7 +56,7 @@ export default async function ConfirmInvitationPage({
 						<ActionButton
 							type="submit"
 							pendingLabel="Confirmando..."
-							className="w-full rounded-full bg-[var(--brand)] px-5 py-3.5 font-semibold text-white"
+							className="w-full rounded-full bg-[var(--brand-action)] px-5 py-3.5 font-semibold text-white"
 						>
 							Confirmar invitación
 						</ActionButton>

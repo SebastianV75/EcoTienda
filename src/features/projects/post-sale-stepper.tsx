@@ -74,7 +74,7 @@ export function PostSaleStepper({ projectId, currentStep }: PostSaleStepperProps
 					<button
 						type="submit"
 						disabled={isPending}
-						className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white shadow-[0_14px_28px_rgba(47,179,20,0.2)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
+						className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white shadow-[0_14px_28px_rgba(47,179,20,0.2)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
 					>
 						{isPending ? "Avanzando..." : "Completar paso actual"}
 					</button>

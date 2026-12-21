@@ -162,7 +162,7 @@ export function DatePicker({
 				onClick={() => handleDateSelect(day)}
 				className={`h-9 w-9 rounded-full text-sm font-medium transition-colors ${
 					isSelected
-						? "bg-[var(--brand)] text-white"
+						? "bg-[var(--brand-action)] text-white"
 						: isToday
 							? "bg-emerald-50 text-[var(--brand-deep)] hover:bg-emerald-100"
 							: "text-[var(--foreground)] hover:bg-[var(--surface)]"

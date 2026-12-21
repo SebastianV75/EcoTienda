@@ -23,7 +23,7 @@ export function NewProjectForm() {
 				<button
 					type="submit"
 					disabled={isPending}
-					className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[var(--brand)] px-5 py-3 text-sm font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
+					className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[var(--brand-action)] px-5 py-3 text-sm font-medium text-white shadow-[0_18px_35px_rgba(47,179,20,0.22)] transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
 				>
 					{isPending ? "Creando..." : "Nuevo trabajo"}
 				</button>

@@ -123,7 +123,7 @@ export function AgendaItemPeek({
 						<div className="mt-4 flex flex-wrap gap-2">
 							<Link
 								href={`/agenda/${item.id}`}
-								className="inline-flex min-h-[38px] items-center rounded-full bg-[var(--brand)] px-4 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.98]"
+								className="inline-flex min-h-[38px] items-center rounded-full bg-[var(--brand-action)] px-4 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] active:scale-[0.98]"
 							>
 								Ver detalles
 							</Link>

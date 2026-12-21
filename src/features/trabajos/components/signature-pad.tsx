@@ -158,7 +158,7 @@ export function SignaturePad({ name, defaultValue = "" }: SignaturePadProps) {
 									<button
 										type="button"
 										onClick={saveSignature}
-										className="flex-1 rounded-full bg-[var(--brand)] px-4 py-2 text-sm text-white transition duration-200 hover:bg-[var(--brand-strong)]"
+										className="flex-1 rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm text-white transition duration-200 hover:bg-[var(--brand-strong)]"
 									>
 										Guardar firma
 									</button>

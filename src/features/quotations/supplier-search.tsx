@@ -127,7 +127,7 @@ export function SupplierSearch({
 								setIsOpen(false);
 								onCreateNew();
 							}}
-							className="w-full rounded-[14px] bg-[var(--brand)] px-4 py-3 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
+							className="w-full rounded-[14px] bg-[var(--brand-action)] px-4 py-3 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)]"
 						>
 							+ Crear nuevo proveedor
 						</button>

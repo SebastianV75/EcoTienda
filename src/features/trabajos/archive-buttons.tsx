@@ -76,7 +76,7 @@ export function RestoreTrabajoButton({ trabajoId }: { trabajoId: string }) {
 	return (
 		<form action={formAction} className="space-y-2">
 			<input type="hidden" name="trabajo_id" value={trabajoId} />
-			<button type="submit" disabled={isPending} className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-[var(--brand-strong)] hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-60 motion-reduce:transform-none">
+			<button type="submit" disabled={isPending} className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[var(--brand-action)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-[var(--brand-strong)] hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-60 motion-reduce:transform-none">
 				{isPending ? <ArrowRotate size={18} weight="Outline" className="animate-spin" /> : <Check size={18} weight="Outline" className="transition-transform duration-200 group-hover:scale-110" />}
 				{isPending ? "Restaurando" : "Restaurar"}
 			</button>
