@@ -21,9 +21,9 @@ async function loadActions(path, stubs) {
 
 const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
-const { deleteQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
+const { deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
 	['import { generateQuotationNumber } from "./quotation-number";', ""],
-	['import { generateAndSavePDF } from "./pdf-generator";', ""],
+	['import { generateAndSavePDF } from "./pdf-generator";', "const generateAndSavePDF = async () => {};"],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 ]);
 const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/actions.ts", [
@@ -102,4 +102,67 @@ test("eliminar un trabajo informa error si no se borró ninguna fila", async () 
 	const result = await deleteTrabajoAction({ error: null, success: false }, "t1");
 	assert.equal(result.success, false);
 	assert.match(result.error, /no pudo ser eliminado/);
+});
+
+function quotationForm(items) {
+	const form = new FormData();
+	form.set("quotation_id", "q1");
+	form.set("supplier_name", "Proveedor");
+	form.set("project", "Cliente");
+	form.set("status", "sent");
+	form.set("items", JSON.stringify(items));
+	return form;
+}
+
+/** Solo expone `rpc`: cualquier escritura directa a una tabla hace fallar la prueba. */
+function useRpcClient(response) {
+	const calls = [];
+	globalThis.__deleteTestClient = {
+		from: (table) => assert.fail(`Acceso directo a ${table}`),
+		rpc: async (name, params) => {
+			calls.push({ name, params });
+			return response;
+		},
+	};
+	return calls;
+}
+
+const panel = { type: "product", product_name: "Panel", quantity: 2, unit: "pz", unit_price: 10 };
+
+test("editar una cotización guarda datos y productos en una sola llamada atómica", async () => {
+	const calls = useRpcClient({ data: "q1", error: null });
+	assert.deepEqual(await updateQuotationAction({ error: null }, quotationForm([panel])), {
+		error: null,
+		success: true,
+		quotationId: "q1",
+	});
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].name, "save_quotation_draft");
+	assert.equal(calls[0].params.p_quotation_id, "q1");
+	assert.equal(calls[0].params.p_status, "sent");
+	assert.equal(calls[0].params.p_items[0].product_name, "Panel");
+});
+
+test("si falla la edición atómica se informa el error", async () => {
+	useRpcClient({ data: null, error: { code: "22023" } });
+	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.match(result.error, /datos anteriores no cambiaron/);
+	assert.equal(result.success, undefined);
+});
+
+test("si se pierde la respuesta no se afirma que nada cambió", async () => {
+	useRpcClient({ data: null, error: { code: "", message: "TypeError: fetch failed" } });
+	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.match(result.error, /No se pudo confirmar/);
+	assert.doesNotMatch(result.error, /no cambiaron/);
+});
+
+test("editar no llama a la base si los productos son inválidos", async () => {
+	const calls = useRpcClient({ data: "q1", error: null });
+	const result = await updateQuotationAction(
+		{ error: null },
+		quotationForm([{ ...panel, quantity: 0 }]),
+	);
+	assert.ok(result.error);
+	assert.equal(calls.length, 0);
 });

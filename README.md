@@ -36,7 +36,7 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 
 ## Local setup
 
-1. Install dependencies:
+1. Install dependencies (Node.js 22.19 or newer):
 
    ```bash
    pnpm install
