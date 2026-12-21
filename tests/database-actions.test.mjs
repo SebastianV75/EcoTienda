@@ -150,6 +150,13 @@ test("si falla la edición atómica se informa el error", async () => {
 	assert.equal(result.success, undefined);
 });
 
+test("si se pierde la respuesta no se afirma que nada cambió", async () => {
+	useRpcClient({ data: null, error: { code: "", message: "TypeError: fetch failed" } });
+	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.match(result.error, /No se pudo confirmar/);
+	assert.doesNotMatch(result.error, /no cambiaron/);
+});
+
 test("editar no llama a la base si los productos son inválidos", async () => {
 	const calls = useRpcClient({ data: "q1", error: null });
 	const result = await updateQuotationAction(

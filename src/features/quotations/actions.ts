@@ -472,10 +472,16 @@ export async function updateQuotationAction(
 
 	if (quotationError || !savedQuotationId) {
 		logQuotationDatabaseError("updateQuotationAction atomic", quotationError);
+		if (isUniqueViolation(quotationError)) {
+			return { error: "Este trabajo ya tiene otra cotización vinculada." };
+		}
+
+		// Sin código, la base no confirmó el rechazo (por ejemplo, se perdió la
+		// respuesta): los cambios pudieron haberse guardado.
 		return {
-			error: isUniqueViolation(quotationError)
-				? "Este trabajo ya tiene otra cotización vinculada."
-				: "No se pudo actualizar la cotización. Los datos anteriores no cambiaron.",
+			error: quotationError?.code
+				? "No se pudo actualizar la cotización. Los datos anteriores no cambiaron."
+				: "No se pudo confirmar si la cotización se guardó. Ábrela en otra pestaña y revisa sus datos antes de volver a guardar.",
 		};
 	}
 
