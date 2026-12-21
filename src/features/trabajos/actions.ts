@@ -396,20 +396,20 @@ export async function deleteTrabajoAction(
 	}
 
 	// Paso 3: Finalmente eliminar el trabajo
-	const { error, count } = await supabase
+	const { data: deletedTrabajos, error } = await supabase
 		.from("trabajos")
 		.delete()
 		.eq("id", trabajoId)
-		.select();
+		.select("id");
 
 	if (error) {
 		console.error("[deleteTrabajoAction] Error eliminando trabajo:", error);
 		return { error: "No se pudo eliminar el trabajo.", success: false };
 	}
 
-	if (!count || count === 0) {
+	if (!deletedTrabajos?.length) {
 		return {
-			error: "El trabajo no pudo ser eliminado. Verificá los permisos.",
+			error: "El trabajo no pudo ser eliminado. Verifica los permisos.",
 			success: false,
 		};
 	}

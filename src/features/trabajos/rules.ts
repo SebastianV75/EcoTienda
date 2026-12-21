@@ -184,7 +184,10 @@ export function isTrabajoSaleStageComplete(
 export function isTrabajoDescargablesReady(
 	trabajo: Pick<Trabajo, "current_stage" | "venta_completed_at">,
 ): boolean {
+	// Confirmar la venta ya mueve el trabajo a "descargables".
 	return (
-		trabajo.current_stage === "venta" && hasText(trabajo.venta_completed_at)
+		(trabajo.current_stage === "venta" ||
+			trabajo.current_stage === "descargables") &&
+		hasText(trabajo.venta_completed_at)
 	);
 }

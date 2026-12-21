@@ -2,7 +2,14 @@
 
 import { useActionState } from "react";
 
+import { submitPreservingValues } from "@/lib/form-submit";
+
 import { ImageUpload } from "./components/image-upload";
+import {
+	UploadTrackerProvider,
+	useUploadTracker,
+} from "./components/upload-tracker";
+import { VisitSubmitButton } from "./components/visit-submit-button";
 
 import {
 	saveCambio220Action,
@@ -44,50 +51,57 @@ export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 		saveCambio220Action,
 		initialState,
 	);
+	const { pendingUploads, registerUpload } = useUploadTracker();
 
 	return (
-		<form action={formAction} className="space-y-5">
+		<form
+			action={formAction}
+			onSubmit={submitPreservingValues(formAction)}
+			className="space-y-5"
+		>
 			<input type="hidden" name="trabajo_id" value={trabajoId} />
 
-			<div className="space-y-5">
-				<SectionHeader>Datos Generales</SectionHeader>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="space-y-2.5">
-						<FieldLabel>Nombre del cliente</FieldLabel>
-						<input
-							type="text"
-							name="contact_name"
-							placeholder="Escribe aquí"
-							className={sectionFieldClass()}
-						/>
-					</div>
+			<UploadTrackerProvider value={registerUpload}>
+				<div className="space-y-5">
+					<SectionHeader>Datos Generales</SectionHeader>
+					<div className="grid gap-4 md:grid-cols-2">
+						<div className="space-y-2.5">
+							<FieldLabel>Nombre del cliente</FieldLabel>
+							<input
+								type="text"
+								name="contact_name"
+								placeholder="Escribe aquí"
+								className={sectionFieldClass()}
+							/>
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Dirección</FieldLabel>
-						<input
-							type="text"
-							name="address"
-							placeholder="Escribe aquí"
-							className={sectionFieldClass()}
-						/>
+						<div className="space-y-2.5">
+							<FieldLabel>Dirección</FieldLabel>
+							<input
+								type="text"
+								name="address"
+								placeholder="Escribe aquí"
+								className={sectionFieldClass()}
+							/>
+						</div>
 					</div>
 				</div>
-			</div>
 
-			<div className="space-y-5">
-				<SectionHeader>Evidencia Fotográfica</SectionHeader>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="space-y-2.5">
-						<FieldLabel>Foto del medidor</FieldLabel>
-						<ImageUpload name="meter_photo" trabajoId={trabajoId} fieldName="meter_photo" />
-					</div>
+				<div className="space-y-5">
+					<SectionHeader>Evidencia Fotográfica</SectionHeader>
+					<div className="grid gap-4 md:grid-cols-2">
+						<div className="space-y-2.5">
+							<FieldLabel>Foto del medidor</FieldLabel>
+							<ImageUpload name="meter_photo" trabajoId={trabajoId} fieldName="meter_photo" />
+						</div>
 
-					<div className="space-y-2.5">
-						<FieldLabel>Foto de la quinta terminal puesta</FieldLabel>
-						<ImageUpload name="terminal_photo" trabajoId={trabajoId} fieldName="terminal_photo" />
+						<div className="space-y-2.5">
+							<FieldLabel>Foto de la quinta terminal puesta</FieldLabel>
+							<ImageUpload name="terminal_photo" trabajoId={trabajoId} fieldName="terminal_photo" />
+						</div>
 					</div>
 				</div>
-			</div>
+			</UploadTrackerProvider>
 
 			{state.error ? (
 				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -101,13 +115,10 @@ export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 				</p>
 			) : null}
 
-			<button
-				type="submit"
-				disabled={isPending}
-				className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[var(--brand-action)] px-5 py-3.5 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
-			>
-				{isPending ? "Guardando..." : "Guardar"}
-			</button>
+			<VisitSubmitButton
+				isPending={isPending}
+				pendingUploads={pendingUploads}
+			/>
 		</form>
 	);
 }

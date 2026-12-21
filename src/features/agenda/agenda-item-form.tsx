@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { Input, Select, Textarea } from "@/components/ui/field";
+import { submitPreservingValues } from "@/lib/form-submit";
 
 import {
 	createAgendaItemAction,
@@ -328,7 +329,11 @@ export function AgendaItemForm({
 	}
 
 	return (
-		<form action={formAction} className="space-y-5">
+		<form
+			action={formAction}
+			onSubmit={submitPreservingValues(formAction)}
+			className="space-y-5"
+		>
 			{mode === "edit" && agendaItemId ? (
 				<Input type="hidden" name="id" value={agendaItemId} />
 			) : null}

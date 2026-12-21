@@ -720,35 +720,23 @@ export async function saveTrabajoDescargablesAction(
 		return { error: null, success: "Descargables ya estaba completado." };
 	}
 
-	if (
-		!canAdvanceTrabajoStage(
-			trabajoSnapshot.current_stage,
-			"descargables",
-			!!trabajoSnapshot.venta_completed_at,
-		)
-	) {
-		return {
-			error:
-				"La etapa anterior (Venta) debe estar completada antes de avanzar.",
-			success: null,
-		};
-	}
-
-	const { error: trabajoError } = await supabase
+	const { data: updatedTrabajo, error: trabajoError } = await supabase
 		.from("trabajos")
 		.update({
 			current_stage: "descargables",
 			descargables_completed_at: completionIso,
 		})
-		.eq("id", result.values.trabajo_id);
+		.eq("id", result.values.trabajo_id)
+		.select("id")
+		.maybeSingle();
 
-	if (trabajoError) {
-		await restoreTrabajo(supabase, trabajoSnapshot);
+	if (trabajoError || !updatedTrabajo) {
 		return { error: "No se pudo completar Descargables.", success: null };
 	}
 
 	revalidatePath("/admin/trabajos");
 	revalidatePath(`/admin/trabajos/${result.values.trabajo_id}`);
+	revalidatePath("/admin/descargables");
 	revalidatePath("/admin/documents");
 	revalidatePath("/admin/documents/trabajos");
 	revalidatePath("/admin/documents/carta-poder/preview");
@@ -757,6 +745,6 @@ export async function saveTrabajoDescargablesAction(
 
 	return {
 		error: null,
-		success: "Descargables completado y trabajo avanzado a Descargables.",
+		success: "Descargables completado.",
 	};
 }

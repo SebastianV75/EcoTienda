@@ -3,6 +3,8 @@
 import { useState, useRef } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
+import { useReportUpload } from "./upload-tracker";
+
 const BUCKET_NAME = "visita-images";
 
 type VideoUploadProps = {
@@ -23,6 +25,7 @@ export function VideoUpload({
 	const [videoUrl, setVideoUrl] = useState(defaultValue);
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	useReportUpload(uploading);
 	const inputRef = useRef<HTMLInputElement>(null);
 
 	async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {

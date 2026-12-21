@@ -16,11 +16,12 @@ export function DeleteTrabajoButton({ trabajoId }: DeleteTrabajoButtonProps) {
 	const [error, setError] = useState<string | null>(null);
 
 	const handleDelete = () => {
+		setError(null);
 		startTransition(async () => {
 			const result = await deleteTrabajoAction({ error: null, success: false }, trabajoId);
 			if (result.error) {
+				// El error se muestra dentro del modal, que debe seguir abierto.
 				setError(result.error);
-				setShowConfirm(false);
 			} else {
 				// Cerrar modal y navegar a la lista. El listener de realtime se
 				// encargará de refrescar la lista cuando el DELETE se propague.

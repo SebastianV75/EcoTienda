@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from "react";
 
+import { submitPreservingValues } from "@/lib/form-submit";
+
 import {
 	saveTrabajoVisitaAction,
 	type VisitaActionState,
@@ -34,7 +36,11 @@ export function VisitaForm({ trabajoId, defaultValues }: VisitaFormProps) {
 	const showMinisplit = requiresMinisplitBranch(quotationType);
 
 	return (
-		<form action={formAction} className="space-y-5">
+		<form
+			action={formAction}
+			onSubmit={submitPreservingValues(formAction)}
+			className="space-y-5"
+		>
 			<input type="hidden" name="trabajo_id" value={trabajoId} />
 
 			<div className="rounded-[20px] border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3 text-sm leading-6 text-[var(--muted)]">
