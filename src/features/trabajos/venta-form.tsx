@@ -123,20 +123,28 @@ export function VentaForm({
 			) : null}
 
 			{isZeroTotal ? (
-				<p id="sale-zero-total-reason" className="text-sm text-amber-800">
-					{ZERO_SALE_QUOTATION_ERROR}
-				</p>
-			) : null}
-
-			<ActionButton
-				type="submit"
-				disabled={isZeroTotal}
-				aria-describedby={isZeroTotal ? "sale-zero-total-reason" : undefined}
-				pendingLabel="Guardando..."
-				className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[var(--brand-action)] px-5 py-3.5 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
-			>
-				Confirmar venta
-			</ActionButton>
+				<div className="space-y-2">
+					<button
+						type="submit"
+						disabled
+						aria-describedby="sale-zero-total-reason"
+						className="inline-flex min-h-[44px] cursor-not-allowed items-center justify-center rounded-full bg-[var(--brand-action)] px-5 py-3.5 text-sm font-medium text-white opacity-60"
+					>
+						Confirmar venta
+					</button>
+					<p id="sale-zero-total-reason" className="text-sm text-amber-800">
+						{ZERO_SALE_QUOTATION_ERROR}
+					</p>
+				</div>
+			) : (
+				<ActionButton
+					type="submit"
+					pendingLabel="Guardando..."
+					className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[var(--brand-action)] px-5 py-3.5 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
+				>
+					Confirmar venta
+				</ActionButton>
+			)}
 		</form>
 	);
 }
