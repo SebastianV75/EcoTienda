@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { AppShell } from "@/components/app-shell";
 import { EditQuotationForm as QuotationForm } from "@/features/quotations/quotation-form";
+import { ArchivedWorkNotice } from "@/features/quotations/archived-work-notice";
 import { getQuotationByTrabajoId } from "@/features/quotations/data";
 import { requireRole } from "@/features/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -40,7 +41,6 @@ export default async function NewQuotationPage({
 	const linkedTrabajoCanCreate =
 		!linkedTrabajoId ||
 		(Boolean(linkedTrabajo) &&
-			linkedTrabajo?.status !== "archived" &&
 			linkedTrabajo?.current_stage === "cotizacion" &&
 			Boolean(linkedTrabajo.visita_completed_at) &&
 			!linkedQuotation);
@@ -67,6 +67,11 @@ export default async function NewQuotationPage({
 							cotización.
 						</p>
 					</section>
+				) : linkedTrabajo?.status === "archived" ? (
+					<ArchivedWorkNotice trabajoId={linkedTrabajo.id}>
+						Un trabajo archivado no se puede cotizar. Restáuralo para crear su
+						cotización.
+					</ArchivedWorkNotice>
 				) : linkedQuotation ? (
 					<section className="rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-800">
 						<p className="font-semibold text-amber-900">

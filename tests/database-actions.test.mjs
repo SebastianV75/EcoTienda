@@ -23,6 +23,7 @@ const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
 const { confirmQuotationAction, createQuotationAction, deleteQuotationAction, saveDraftAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
 	['import { generateQuotationNumber } from "./quotation-number";', "const generateQuotationNumber = async () => 'EcoCotizacion-009';"],
+	['"./archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['"./quotation-version"', moduleUrl("../src/features/quotations/quotation-version.ts")],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 ]);
@@ -119,13 +120,25 @@ function quotationForm(items) {
  * Una cotización en memoria con su versión, que cambia en cada escritura. Los
  * datos y productos solo se pueden guardar con `rpc`.
  */
-function setRpcClient(response, { exists = true } = {}) {
+function setRpcClient(response, { exists = true, archived = false } = {}) {
 	const calls = [];
 	let version = 1;
 	calls.version = () => `v${version}`;
 	globalThis.__deleteTestClient = {
 		from(table) {
-			assert.equal(table, "quotations", `Acceso directo a ${table}`);
+			assert.ok(["quotations", "trabajos"].includes(table), `Acceso directo a ${table}`);
+			const status = archived ? "archived" : "open";
+			if (table === "trabajos") {
+				const query = {
+					select: () => query,
+					eq: () => query,
+					maybeSingle: async () => ({
+						data: { id: "t1", status, current_stage: "cotizacion", visita_completed_at: "2026-12-01" },
+						error: null,
+					}),
+				};
+				return query;
+			}
 			const filters = {};
 			let isUpdate = false;
 			const query = {
@@ -140,7 +153,10 @@ function setRpcClient(response, { exists = true } = {}) {
 					const matches =
 						exists && (!filters.updated_at || filters.updated_at === `v${version}`);
 					if (matches && isUpdate) version++;
-					return { data: matches ? { updated_at: `v${version}` } : null, error: null };
+					return {
+						data: matches ? { updated_at: `v${version}`, trabajo: { status } } : null,
+						error: null,
+					};
 				},
 			};
 			return query;
@@ -267,6 +283,27 @@ test("dos guardados simultáneos con la misma versión: solo uno escribe", async
 	assert.equal(calls.length, 1);
 });
 
+test("la cotización de un trabajo archivado no se crea, edita ni confirma", async () => {
+	const calls = setRpcClient({ data: "q1", error: null }, { archived: true });
+	const newForm = quotationForm([panel]);
+	newForm.delete("quotation_id");
+	newForm.set("trabajo_id", "t1");
+	const confirmForm = new FormData();
+	confirmForm.set("quotation_id", "q1");
+	confirmForm.set("trabajo_id", "t1");
+	const results = [
+		await createQuotationAction({ error: null }, newForm),
+		// Sin `trabajo_id` en el formulario: manda el trabajo guardado en la cotización.
+		await updateQuotationAction({ error: null }, quotationForm([panel])),
+		await saveDraftAction(draft("v1")),
+		await saveDraftAction({ ...draft(undefined), quotationId: undefined, trabajoId: "t1" }),
+		await confirmQuotationAction({ error: null }, confirmForm),
+	];
+	for (const result of results) assert.match(result.error, /está archivado/);
+	assert.equal(calls.length, 0);
+	assert.equal(calls.version(), "v1");
+});
+
 test("sin versión conocida no se guarda a ciegas", async () => {
 	const calls = setRpcClient({ data: "q1", error: null });
 	assert.equal((await saveDraftAction(draft(undefined))).conflictVersion, "v1");
@@ -301,6 +338,7 @@ test("una venta confirmada en la noche queda con el día del negocio", async (t)
 				select: () => query,
 				eq: () => query,
 				single: () => query,
+				maybeSingle: () => query,
 				update: () => query,
 				upsert(values) {
 					sales.push(values);

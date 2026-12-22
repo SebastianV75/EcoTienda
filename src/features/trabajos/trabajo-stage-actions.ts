@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireRole } from "@/features/auth/session";
+import { getArchivedWorkError } from "@/features/quotations/archived-work";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -384,6 +385,11 @@ export async function saveTrabajoCotizacionAction(
 
 	const supabase = await createSupabaseServerClient();
 	const completionIso = result.stagePayload.completed_at;
+
+	const archivedError = await getArchivedWorkError(supabase, {
+		trabajoId: result.values.trabajo_id,
+	});
+	if (archivedError) return { error: archivedError, success: null };
 
 	const [trabajoSnapshotResult, quotationStageSnapshotResult] =
 		await Promise.all([
