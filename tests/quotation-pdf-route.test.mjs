@@ -7,7 +7,7 @@ import { GET } from "../src/app/api/quotations/[id]/pdf/route.ts";
 const STALE_PDF = "%PDF-1.7 version anterior";
 
 /** Base simulada: `storage` guarda un PDF anterior que nunca debe descargarse. */
-function useDatabase({ productName = "Panel 620 W", itemsError = null, companyError = { code: "PGRST116" } } = {}) {
+function useDatabase({ productName = "Panel 620 W", itemsError = null, company = null, companyError = null } = {}) {
 	const quotation = {
 		id: "q1",
 		quotation_number: "EcoCotizacion-007",
@@ -26,7 +26,7 @@ function useDatabase({ productName = "Panel 620 W", itemsError = null, companyEr
 			],
 			error: itemsError,
 		},
-		company_settings: { data: null, error: companyError },
+		company_settings: { data: company, error: companyError },
 	};
 	const writes = [];
 	globalThis.__ecotiendaSupabase = {
@@ -36,6 +36,7 @@ function useDatabase({ productName = "Panel 620 W", itemsError = null, companyEr
 				eq: () => query,
 				order: () => query,
 				single: () => query,
+				maybeSingle: () => query,
 				update(values) {
 					writes.push({ table, values });
 					return query;
@@ -92,12 +93,14 @@ test("la descarga usa los datos actuales y no la copia guardada", async () => {
 });
 
 test("si no se puede generar, no entrega el PDF anterior y regresa con aviso", async (t) => {
-	t.mock.method(console, "error", () => {});
+	const log = t.mock.method(console, "error", () => {});
 	useDatabase({ itemsError: { code: "500" } });
 	const response = await download();
 	assert.equal(response.status, 303);
 	assert.equal(response.headers.get("Location"), "/admin/quotations/q1?pdf=error");
 	assert.equal(await response.text(), "");
+	assert.equal(log.mock.callCount(), 1, "la causa debe quedar en los registros");
+	assert.equal(log.mock.calls[0].arguments[1].quotationId, "q1");
 });
 
 test("un emoji o símbolo sin soporte no impide generar el PDF", async () => {
@@ -110,7 +113,17 @@ test("un emoji o símbolo sin soporte no impide generar el PDF", async () => {
 	assert.doesNotMatch(text, /undefined/);
 });
 
-test("si falla la lectura de la empresa no se inventan sus datos de contacto", async () => {
+test("si falla la lectura de la empresa no se inventan sus datos de contacto", async (t) => {
+	t.mock.method(console, "error", () => {});
 	useDatabase({ companyError: { code: "500" } });
 	assert.equal((await download()).status, 303);
+});
+
+test("los datos vacíos de la empresa no impiden el PDF ni se imprimen como null", async () => {
+	useDatabase({
+		company: { company_name: "EcoTienda", slogan: null, address: null, city: "Chihuahua", phone: null, fax: null, contact_name: null },
+	});
+	const response = await download();
+	assert.equal(response.status, 200);
+	assert.doesNotMatch(drawnText(await response.arrayBuffer()), /null/);
 });
