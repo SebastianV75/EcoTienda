@@ -13,7 +13,6 @@ type VideoUploadProps = {
 	trabajoId: string;
 	fieldName: string;
 	defaultValue?: string;
-	label?: string;
 };
 
 export function VideoUpload({
@@ -21,13 +20,13 @@ export function VideoUpload({
 	trabajoId,
 	fieldName,
 	defaultValue = "",
-	label = "🎬 Subir un video",
 }: VideoUploadProps) {
 	const [videoUrl, setVideoUrl] = useState(useVisitDraftValue(name, defaultValue));
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	useReportUpload(uploading);
-	const inputRef = useRef<HTMLInputElement>(null);
+	const cameraInputRef = useRef<HTMLInputElement>(null);
+	const galleryInputRef = useRef<HTMLInputElement>(null);
 
 	async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
 		const file = event.target.files?.[0];
@@ -61,6 +60,7 @@ export function VideoUpload({
 			setVideoUrl("");
 		} finally {
 			setUploading(false);
+			event.target.value = "";
 		}
 	}
 
@@ -75,37 +75,60 @@ export function VideoUpload({
 					/>
 					<button
 						type="button"
-						onClick={() => {
-							setVideoUrl("");
-							if (inputRef.current) {
-								inputRef.current.value = "";
-							}
-						}}
+						onClick={() => setVideoUrl("")}
 						disabled={uploading}
-						className="rounded-full bg-[var(--surface)] px-4 py-2 text-sm text-[var(--brand-deep)] transition duration-200 hover:bg-[rgba(239,246,239,0.96)] disabled:opacity-50"
+						className="min-h-11 rounded-full border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--brand-deep)] transition duration-200 hover:bg-[rgba(239,246,239,0.96)] disabled:opacity-50"
 					>
 						Cambiar video
 					</button>
 				</div>
 			) : (
-				<button
-					type="button"
-					onClick={() => inputRef.current?.click()}
-					disabled={uploading}
-					className="w-full rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--muted)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
-				>
-					{uploading ? "Subiendo..." : label}
-				</button>
+				<div className="grid grid-cols-2 gap-2">
+					<button
+						type="button"
+						onClick={() => cameraInputRef.current?.click()}
+						disabled={uploading}
+						className="min-h-11 rounded-[18px] border border-[var(--border-soft)] bg-white px-3 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
+					>
+						🎬 Grabar
+					</button>
+					<button
+						type="button"
+						onClick={() => galleryInputRef.current?.click()}
+						disabled={uploading}
+						className="min-h-11 rounded-[18px] border border-[var(--border-soft)] bg-white px-3 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
+					>
+						🖼️ Galería
+					</button>
+				</div>
 			)}
 
+			{uploading ? (
+				<p role="status" className="text-xs text-[var(--muted)]">
+					Subiendo video...
+				</p>
+			) : null}
+
 			{error && (
-				<p className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+				<p
+					role="alert"
+					className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+				>
 					{error}
 				</p>
 			)}
 
 			<input
-				ref={inputRef}
+				ref={cameraInputRef}
+				type="file"
+				accept="video/*"
+				capture="environment"
+				onChange={handleFileChange}
+				className="hidden"
+				disabled={uploading}
+			/>
+			<input
+				ref={galleryInputRef}
 				type="file"
 				accept="video/*"
 				onChange={handleFileChange}

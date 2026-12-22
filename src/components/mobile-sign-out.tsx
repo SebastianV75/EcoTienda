@@ -19,7 +19,7 @@ export function MobileSignOut({ email }: MobileSignOutProps) {
 				<ActionButton
 					type="submit"
 					pendingLabel="Cerrando…"
-					className="w-full rounded-full border border-[var(--border-soft)] bg-[var(--surface-strong)] px-4 py-2.5 text-sm font-medium text-[var(--brand-deep)] transition duration-200 ease-out hover:border-[var(--brand-strong)]/40 hover:bg-white active:scale-[0.97] motion-reduce:transition-none"
+					className="min-h-11 w-full rounded-full border border-[var(--border-soft)] bg-[var(--surface-strong)] px-4 py-2.5 text-sm font-medium text-[var(--brand-deep)] transition duration-200 ease-out hover:border-[var(--brand-strong)]/40 hover:bg-white active:scale-[0.97] motion-reduce:transition-none"
 				>
 					Cerrar sesión
 				</ActionButton>

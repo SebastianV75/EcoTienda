@@ -175,7 +175,7 @@ function SignatureDialog({
 				onCancel();
 			}}
 		>
-			<div className="relative w-full rounded-[24px] bg-white p-4 shadow-[0_-24px_60px_rgba(10,44,21,0.22)] lg:mx-auto lg:max-w-2xl">
+			<div className="relative mx-auto w-full max-w-[max(17.5rem,calc((100dvh-12rem)*2))] rounded-[24px] bg-white p-4 shadow-[0_-24px_60px_rgba(10,44,21,0.22)] lg:max-w-[min(42rem,calc((100dvh-12rem)*2))]">
 				<p
 					id={titleId}
 					className="mb-2 text-sm font-medium text-[var(--brand-deep)]"

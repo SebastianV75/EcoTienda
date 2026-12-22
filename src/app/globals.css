@@ -348,6 +348,14 @@ transform: none;
     outline: 2px solid rgba(47, 179, 20, 0.22);
     outline-offset: 2px;
   }
+
+  /* Con el dedo, 44 px como mínimo. */
+  @media (pointer: coarse) {
+    .ui-primary-action,
+    .ui-secondary-action {
+      min-height: 44px;
+    }
+  }
 }
 
 @media print {

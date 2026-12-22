@@ -25,6 +25,7 @@ export function SurveySelect({ name, options, defaultValue = "", onChange }: Sur
 					<button
 						key={option}
 						type="button"
+						aria-pressed={selected === option}
 						onClick={() => handleSelect(option)}
 						className={`w-full rounded-[18px] border px-4 py-3 text-sm font-medium transition duration-200 ${
 							selected === option
