@@ -4,6 +4,8 @@
 
 El PDF de una cotización se genera al descargarlo, siempre con los datos guardados en ese momento. No se guarda una copia: el bucket `quotations` y la columna `pdf_url` ya no se usan y solo conservan archivos anteriores.
 
+Si se regresa a una versión anterior de la app, esa versión vuelve a descargar las copias guardadas, que pueden estar atrasadas. Antes de regresar, vacía la columna para que las genere de nuevo: `update quotations set pdf_url = null;`.
+
 ---
 
 ## Configuración en Supabase

@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/features/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { generateQuotationPDF } from "@/features/quotations/pdf-generator";
+import {
+	generateQuotationPDF,
+	logQuotationPdfFailure,
+} from "@/features/quotations/pdf-generator";
 
 export async function GET(
 	_request: Request,
@@ -53,7 +56,8 @@ export async function GET(
 	let pdf: Buffer;
 	try {
 		pdf = await generateQuotationPDF(id);
-	} catch {
+	} catch (error) {
+		logQuotationPdfFailure(id, error);
 		// El enlace se abre como página: se regresa al detalle, que muestra el aviso.
 		return new NextResponse(null, {
 			status: 303,

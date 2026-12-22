@@ -282,15 +282,24 @@ async function getCompanySettings(): Promise<CompanySettings> {
 	const { data, error } = await supabase
 		.from("company_settings")
 		.select("*")
-		.single();
+		.maybeSingle();
 
-	// PGRST116: aún no hay configuración guardada. Cualquier otro error no debe
-	// producir un PDF con datos de contacto que no son los de la empresa.
-	if (error && error.code !== "PGRST116") {
-		throw new Error("No se pudieron cargar los datos de la empresa.");
-	}
+	// Sin filas aún no hay configuración guardada. Un error (también si hay más de
+	// una fila) no debe producir un PDF con datos que no son los de la empresa.
+	if (error) throw new Error("No se pudieron cargar los datos de la empresa.");
 	if (!data) return defaultCompanySettings;
-	return data as CompanySettings;
+	// Las columnas de texto admiten NULL; en el PDF deben quedar vacías.
+	return Object.fromEntries(
+		Object.entries(data).map(([key, value]) => [key, value ?? ""]),
+	) as CompanySettings;
+}
+
+/** Deja la causa en los registros del servidor, sin datos del cliente. */
+export function logQuotationPdfFailure(quotationId: string, error: unknown) {
+	console.error("[Quotation] PDF generation failed", {
+		quotationId,
+		message: error instanceof Error ? error.message : "unknown",
+	});
 }
 
 async function getQuotationData(quotationId: string): Promise<{
