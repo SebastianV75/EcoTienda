@@ -78,6 +78,13 @@ export function EditQuotationForm({
 	const isEditing = !!initialData.quotation_number;
 	// El cliente solo se escribe si faltaba al abrir; guardar no debe bloquearlo.
 	const [lockedProject] = useState(initialData.project);
+	const [wasAcceptedAtZero] = useState(
+		() =>
+			initialData.status === "accepted" &&
+			!hasPositiveTotal(
+				initialData.items.reduce((sum, item) => sum + item.amount, 0),
+			),
+	);
 
 	const [enqueueSave] = useState(() =>
 		createQuotationSaveQueue({
@@ -392,6 +399,7 @@ export function EditQuotationForm({
 					project={lockedProject}
 					isEditing={isEditing}
 					canAccept={hasPositiveTotal(total)}
+					wasAcceptedAtZero={wasAcceptedAtZero}
 					onFieldChange={updateField}
 				/>
 

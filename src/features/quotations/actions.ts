@@ -7,7 +7,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBusinessToday } from "@/lib/business-date";
 import { requireRole } from "@/features/auth/session";
 import { getArchivedWorkError } from "./archived-work";
-import { ZERO_TOTAL_ERROR, hasPositiveTotal } from "./quotation-confirmation";
+import {
+	ACCEPTED_ZERO_TOTAL_ERROR,
+	ZERO_TOTAL_ERROR,
+	hasPositiveTotal,
+} from "./quotation-confirmation";
 import { generateQuotationNumber } from "./quotation-number";
 import {
 	calculateQuotationTotals,
@@ -93,7 +97,7 @@ async function getZeroTotalError(
 	const wasAcceptedAtZero =
 		data?.status === "accepted" && !hasPositiveTotal(Number(data.total));
 	// Si ya no existe, el guardado responde con su propio aviso.
-	return !data || wasAcceptedAtZero ? null : ZERO_TOTAL_ERROR;
+	return !data || wasAcceptedAtZero ? null : ACCEPTED_ZERO_TOTAL_ERROR;
 }
 
 export async function deleteQuotationAction(

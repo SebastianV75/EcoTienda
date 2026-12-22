@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/features/auth/session";
 import { getArchivedWorkError } from "@/features/quotations/archived-work";
 import {
+	ZERO_AMOUNT_ERROR,
 	ZERO_TOTAL_ERROR,
 	hasPositiveTotal,
 } from "@/features/quotations/quotation-confirmation";
@@ -105,7 +106,7 @@ function validateCotizacionInput(formData: FormData): ValidCotizacionInput {
 	};
 
 	if (!hasPositiveTotal(values.amount)) {
-		return { error: ZERO_TOTAL_ERROR, values: null };
+		return { error: ZERO_AMOUNT_ERROR, values: null };
 	}
 
 	if (!isTrabajoQuotationStageComplete(stagePayload)) {

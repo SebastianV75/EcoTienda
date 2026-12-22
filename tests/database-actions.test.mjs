@@ -397,9 +397,10 @@ function setConfirmClient(rows, { changedMeanwhile = false } = {}) {
 	globalThis.__deleteTestClient = {
 		from(table) {
 			let update = false;
+			const filters = {};
 			const query = {
 				select: () => query,
-				eq: () => query,
+				eq: (column, value) => ((filters[column] = value), query),
 				single: () => query,
 				maybeSingle: () => query,
 				update(values) {
@@ -415,7 +416,8 @@ function setConfirmClient(rows, { changedMeanwhile = false } = {}) {
 					Promise.resolve({
 						error: null,
 						...rows[table],
-						count: update && changedMeanwhile ? 0 : 1,
+						// Otra persona la guardó después de leerla: solo importa si se comprueba la versión.
+						count: update && changedMeanwhile && filters.updated_at === "v1" ? 0 : 1,
 					}).then(resolve, reject),
 			};
 			return query;
@@ -443,6 +445,10 @@ test("una cotización de $0 no se confirma y no cambia nada", async () => {
 		assert.match((await confirmQuotationAction({ error: null }, confirmForm())).error, /total de \$0/);
 		assert.deepEqual(writes, []);
 	}
+	// Las antiguas pueden tener subtotal y ningún producto.
+	setConfirmClient(confirmable([], { subtotal: 5000 }));
+	assert.equal((await confirmQuotationAction({ error: null }, confirmForm()))?.error ?? null, null);
+
 	const writes = setConfirmClient(confirmable([{ amount: 0.01 }]));
 	assert.equal((await confirmQuotationAction({ error: null }, confirmForm()))?.error ?? null, null);
 	assert.deepEqual(writes[0], ["quotations", { status: "accepted" }]);
@@ -491,9 +497,12 @@ test("la etapa de cotización de trabajos antiguos tampoco avanza con $0", async
 	for (const key of ["scope_summary", "terms_and_conditions", "outcome", "quotation_type", "rfc", "rpu"]) form.set(key, "x");
 	form.set("trabajo_id", "t1");
 	form.set("amount", "0");
-	assert.match((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, /total de \$0/);
+	assert.match((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, /monto mayor a \$0/);
 	// Con una cotización vinculada en $0 no basta con escribir otro monto.
 	form.set("amount", "500");
 	assert.match((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, /total de \$0/);
 	assert.deepEqual(writes, []);
+
+	setConfirmClient({ ...confirmable([]), quotations: { data: null } });
+	assert.equal((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, null);
 });
