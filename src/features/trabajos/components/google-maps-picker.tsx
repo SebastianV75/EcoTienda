@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useId, useRef, useCallback } from "react";
 
 import { useVisitDraftValue } from "./visit-draft";
 export type GoogleMapsLocation = {
@@ -199,6 +199,7 @@ export function GoogleMapsPicker({
 	onLocationChangeAction,
 }: GoogleMapsPickerProps) {
 	const defaultValue = useVisitDraftValue(name, initialCoordinates);
+	const searchId = useId();
 	const [address, setAddress] = useState(defaultAddress);
 	const [coordinates, setCoordinates] = useState(defaultValue);
 	const addressRef = useRef(defaultAddress);
@@ -439,13 +440,17 @@ export function GoogleMapsPicker({
 	return (
 		<div className="space-y-3">
 			<div className="space-y-2">
-				<label className="text-sm font-medium text-[var(--brand-deep)]">
+				<label
+					htmlFor={searchId}
+					className="text-sm font-medium text-[var(--brand-deep)]"
+				>
 					{label}
 				</label>
 
 				{/* Buscador de direcciones */}
-				<div className="flex gap-2">
+				<div className="flex flex-col gap-2 sm:flex-row">
 					<input
+						id={searchId}
 						ref={inputRef}
 						type="text"
 						value={address}
@@ -457,13 +462,13 @@ export function GoogleMapsPicker({
 								event.stopPropagation();
 							}
 						}}
-						className="flex-1 rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300"
+						className="w-full min-w-0 flex-1 rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300"
 					/>
 					<button
 						type="button"
 						onClick={handleUseCurrentLocation}
 						disabled={isLoading}
-						className="rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:cursor-not-allowed disabled:opacity-70"
+						className="min-h-11 shrink-0 rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:cursor-not-allowed disabled:opacity-70"
 					>
 						{isLoading ? "⏳" : "📍"} Mi ubicación
 					</button>
@@ -473,8 +478,7 @@ export function GoogleMapsPicker({
 			{/* Mapa */}
 			<div
 				ref={mapRef}
-				className="h-[400px] w-full rounded-[18px] border border-[var(--border-soft)] bg-gray-100"
-				style={{ minHeight: "400px" }}
+				className="h-64 w-full sm:h-[400px] rounded-[18px] border border-[var(--border-soft)] bg-gray-100"
 			>
 				{!mapLoaded && !error && (
 					<div className="flex h-full items-center justify-center">
@@ -498,7 +502,10 @@ export function GoogleMapsPicker({
 			)}
 
 			{error && (
-				<div className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2">
+				<div
+					role="alert"
+					className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2"
+				>
 					<p className="text-xs text-rose-700">⚠ {error}</p>
 				</div>
 			)}

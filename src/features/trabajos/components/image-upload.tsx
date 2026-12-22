@@ -124,25 +124,25 @@ export function ImageUpload({
 					{/* eslint-disable-next-line @next/next/no-img-element -- preview local/storage image without Next optimization inside form workflow */}
 					<img
 						src={imageUrl}
-						alt="Preview"
+						alt="Imagen seleccionada"
 						className="h-64 w-full rounded-[18px] border border-[var(--border-soft)] object-contain bg-[var(--surface)] sm:h-72"
 					/>
 					<button
 						type="button"
 						onClick={resetSelection}
 						disabled={uploading}
-						className="rounded-full bg-[var(--surface)] px-4 py-2 text-sm text-[var(--brand-deep)] transition duration-200 hover:bg-[rgba(239,246,239,0.96)] disabled:opacity-50"
+						className="min-h-11 rounded-full border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-2 text-sm text-[var(--brand-deep)] transition duration-200 hover:bg-[rgba(239,246,239,0.96)] disabled:opacity-50"
 					>
 						Cambiar imagen
 					</button>
 				</div>
 			) : (
-				<div className="grid gap-2 sm:grid-cols-2">
+				<div className="grid grid-cols-2 gap-2">
 					<button
 						type="button"
 						onClick={() => cameraInputRef.current?.click()}
 						disabled={uploading}
-						className="rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
+						className="min-h-11 rounded-[18px] border border-[var(--border-soft)] bg-white px-3 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
 					>
 						📷 Cámara
 					</button>
@@ -150,7 +150,7 @@ export function ImageUpload({
 						type="button"
 						onClick={() => galleryInputRef.current?.click()}
 						disabled={uploading}
-						className="rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
+						className="min-h-11 rounded-[18px] border border-[var(--border-soft)] bg-white px-3 py-3 text-sm text-[var(--brand-deep)] transition duration-200 hover:border-[var(--brand)] hover:bg-[var(--surface)] disabled:opacity-50"
 					>
 						🖼️ Galería
 					</button>
@@ -164,7 +164,10 @@ export function ImageUpload({
 			) : null}
 
 			{error && (
-				<p className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+				<p
+					role="alert"
+					className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+				>
 					{error}
 				</p>
 			)}

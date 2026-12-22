@@ -19,11 +19,12 @@ export function ToggleGroup({ name, options, defaultValue = "" }: ToggleGroupPro
 					<button
 						key={option}
 						type="button"
+						aria-pressed={selected === option}
 						onClick={() => setSelected(option)}
-						className={`rounded-full px-4 py-2 text-sm font-medium transition duration-200 ${
+						className={`min-h-11 min-w-14 rounded-full border px-4 py-2 text-sm font-medium transition duration-200 ${
 							selected === option
-								? "bg-[var(--brand-action)] text-white"
-								: "bg-[var(--surface)] text-[var(--brand-deep)] hover:bg-[rgba(239,246,239,0.96)]"
+								? "border-[var(--brand-action)] bg-[var(--brand-action)] text-white"
+								: "border-[var(--border-soft)] bg-[var(--surface)] text-[var(--brand-deep)] hover:bg-[rgba(239,246,239,0.96)]"
 						}`}
 					>
 						{option}

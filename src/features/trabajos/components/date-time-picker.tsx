@@ -19,6 +19,7 @@ export function DateTimePicker({
 	return (
 		<div className="space-y-2">
 			<input
+				id={name}
 				type="date"
 				value={date}
 				onChange={(event) => setDate(event.target.value)}

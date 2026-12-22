@@ -10,6 +10,7 @@ import {
 	useUploadTracker,
 } from "./components/upload-tracker";
 import { VisitSubmitButton } from "./components/visit-submit-button";
+import { VisitField } from "./components/visit-field";
 import { useVisitDraftAction } from "./components/visit-draft";
 
 import {
@@ -34,17 +35,8 @@ function SectionHeader({ children }: { children: React.ReactNode }) {
 	);
 }
 
-function FieldLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
-	return (
-		<label className="flex items-center gap-1 text-sm font-medium text-[var(--brand-deep)]">
-			{children}
-			{required && <span className="text-rose-500">•</span>}
-		</label>
-	);
-}
-
 function sectionFieldClass() {
-	return "w-full rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300";
+	return "w-full min-w-0 rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300";
 }
 
 export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
@@ -66,40 +58,38 @@ export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 				<div className="space-y-5">
 					<SectionHeader>Datos Generales</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5">
-							<FieldLabel>Nombre del cliente</FieldLabel>
+						<VisitField label="Nombre del cliente" htmlFor="contact_name">
 							<input
+								id="contact_name"
 								type="text"
 								name="contact_name"
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Dirección</FieldLabel>
+						<VisitField label="Dirección" htmlFor="address">
 							<input
+								id="address"
 								type="text"
 								name="address"
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 					</div>
 				</div>
 
 				<div className="space-y-5">
 					<SectionHeader>Evidencia Fotográfica</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5">
-							<FieldLabel>Foto del medidor</FieldLabel>
+						<VisitField label="Foto del medidor">
 							<ImageUpload name="meter_photo" trabajoId={trabajoId} fieldName="meter_photo" />
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Foto de la quinta terminal puesta</FieldLabel>
+						<VisitField label="Foto de la quinta terminal puesta">
 							<ImageUpload name="terminal_photo" trabajoId={trabajoId} fieldName="terminal_photo" />
-						</div>
+						</VisitField>
 					</div>
 				</div>
 			</UploadTrackerProvider>
