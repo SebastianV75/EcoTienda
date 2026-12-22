@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { Input, Textarea } from "@/components/ui/field";
 import {
 	ZERO_SALE_QUOTATION_ERROR,
+	formatAmount,
 	hasPositiveTotal,
+	isSameAmount,
 } from "@/features/quotations/quotation-confirmation";
 import { submitPreservingValues } from "@/lib/form-submit";
 
@@ -22,6 +24,8 @@ type VentaFormProps = {
 	/** Total actual de la cotización vinculada, si existe. */
 	quotationTotal?: number;
 	defaultValues?: Partial<VentaFormValues>;
+	/** El monto guardado es una copia del total de la cotización, no uno acordado aparte. */
+	isAmountCopied?: boolean;
 };
 
 const initialState: VentaActionState = {
@@ -38,11 +42,42 @@ export function VentaForm({
 	quotationId,
 	quotationTotal,
 	defaultValues = {},
+	isAmountCopied = false,
 }: VentaFormProps) {
 	const [state, formAction] = useActionState(
 		saveTrabajoVentaAction,
 		initialState,
 	);
+
+	const savedAmount = defaultValues.agreed_amount;
+	// El total que la persona tiene a la vista. No sigue a `quotationTotal`: si la
+	// página se actualiza sola, el servidor debe avisar del cambio.
+	const [seenTotal, setSeenTotal] = useState(quotationTotal);
+	const [amount, setAmount] = useState(
+		String((isAmountCopied ? quotationTotal : undefined) ?? savedAmount ?? ""),
+	);
+	const [handledState, setHandledState] = useState(state);
+	if (state !== handledState) {
+		setHandledState(state);
+		if (state.quotationTotal !== undefined) {
+			// Un monto igual al total anterior quedó viejo; uno distinto se acordó.
+			if (seenTotal !== undefined && isSameAmount(Number(amount), seenTotal)) {
+				setAmount(String(state.quotationTotal));
+			}
+			setSeenTotal(state.quotationTotal);
+		}
+	}
+
+	const differsFromQuotation =
+		seenTotal !== undefined &&
+		amount !== "" &&
+		!isSameAmount(Number(amount), seenTotal);
+	const changedSinceConfirmed =
+		isAmountCopied &&
+		state.quotationTotal === undefined &&
+		savedAmount !== undefined &&
+		seenTotal !== undefined &&
+		!isSameAmount(savedAmount, seenTotal);
 
 	const isZeroTotal =
 		quotationTotal !== undefined && !hasPositiveTotal(quotationTotal);
@@ -55,6 +90,7 @@ export function VentaForm({
 		>
 			<Input type="hidden" name="trabajo_id" value={trabajoId} />
 			<Input type="hidden" name="quotation_id" value={quotationId} />
+			<Input type="hidden" name="quotation_total" value={seenTotal ?? ""} />
 
 			<div className="grid gap-4 md:grid-cols-2">
 				<div className="space-y-2.5">
@@ -87,10 +123,22 @@ export function VentaForm({
 						type="number"
 						step="0.01"
 						min="0"
-						defaultValue={defaultValues.agreed_amount}
+						value={amount}
+						onChange={(event) => setAmount(event.target.value)}
 						required
+						aria-describedby={
+							seenTotal === undefined ? undefined : "agreed-amount-hint"
+						}
 						className={sectionFieldClass()}
 					/>
+					{seenTotal === undefined ? null : (
+						<p id="agreed-amount-hint" className="text-xs text-[var(--muted)]">
+							Total de la cotización: {formatAmount(seenTotal)}.
+							{differsFromQuotation
+								? " La venta se cerrará con el monto acordado que escribiste."
+								: null}
+						</p>
+					)}
 				</div>
 
 				<div className="space-y-2.5 md:col-span-2">
@@ -109,6 +157,14 @@ export function VentaForm({
 					/>
 				</div>
 			</div>
+
+			{changedSinceConfirmed && !isZeroTotal ? (
+				<p className="text-sm text-amber-800">
+					La cotización cambió después de confirmarse: era de{" "}
+					{formatAmount(savedAmount)} y ahora es de {formatAmount(seenTotal)}.
+					Revisa el monto acordado antes de cerrar la venta.
+				</p>
+			) : null}
 
 			{state.error ? (
 				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">

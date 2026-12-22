@@ -11,7 +11,10 @@ export type SaleListItem = {
 	intake_phone: string | null;
 	quotation_number: string | null;
 	quotation_id: string | null;
+	/** Monto con el que se cierra la venta o, si ya se cerró, con el que se cerró. */
 	quotation_amount: number;
+	/** Total que tenía la cotización al confirmarse, si la venta sigue abierta. */
+	confirmed_amount: number | null;
 	/** Total actual de la cotización; `null` si el trabajo no tiene. */
 	quotation_total: number | null;
 	confirmed_on: string | null;
@@ -102,6 +105,11 @@ export const getSales = cache(
 			const saleStage = saleStageByTrabajoId.get(row.id);
 			const quotation = quotationByTrabajoId.get(row.id);
 
+			// Mientras la venta sigue abierta, `agreed_amount` es una copia del total
+			// que tenía la cotización al confirmarse y puede estar viejo.
+			const completed = Boolean(saleStage?.completed_at);
+			const savedAmount = Number(saleStage?.agreed_amount ?? 0);
+
 			return {
 				id: saleStage?.id || row.id,
 				trabajo_id: row.id,
@@ -111,10 +119,13 @@ export const getSales = cache(
 				intake_phone: row.intake_phone || null,
 				quotation_number: quotation?.quotation_number || null,
 				quotation_id: quotation?.id || null,
-				quotation_amount: saleStage?.agreed_amount || quotation?.total || 0,
+				quotation_amount: completed
+					? savedAmount
+					: (quotation?.total ?? savedAmount),
+				confirmed_amount: saleStage && !completed ? savedAmount : null,
 				quotation_total: quotation?.total ?? null,
 				confirmed_on: saleStage?.confirmed_on || null,
-				completed: Boolean(saleStage?.completed_at),
+				completed,
 			};
 		});
 

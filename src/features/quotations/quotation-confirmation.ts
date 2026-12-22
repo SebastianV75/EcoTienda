@@ -17,3 +17,23 @@ export const ZERO_SALE_AMOUNT_ERROR =
 export function hasPositiveTotal(total: number) {
 	return Math.round(total * 100) > 0;
 }
+
+/** Misma cantidad en centavos. */
+export function isSameAmount(a: number, b: number) {
+	return Math.round(a * 100) === Math.round(b * 100);
+}
+
+export function formatAmount(amount: number) {
+	return new Intl.NumberFormat("es-MX", {
+		style: "currency",
+		currency: "MXN",
+	}).format(amount);
+}
+
+/** `seen` es el total que la persona tenía en pantalla, si se conoce. */
+export function getQuotationChangedError(seen: number, current: number) {
+	const change = Number.isFinite(seen)
+		? `La cotización cambió de ${formatAmount(seen)} a ${formatAmount(current)}`
+		: `La cotización ahora tiene un total de ${formatAmount(current)}`;
+	return `${change} y la venta no se cerró. Revisa el monto y confírmalo para cerrarla.`;
+}

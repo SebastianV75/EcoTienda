@@ -46,6 +46,11 @@ const { confirmSaleAction, markSaleAsLostAction } = await loadActions("../src/fe
 	['import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";', "const saveTrabajoVentaAction = (...args) => globalThis.__saveTrabajoVentaAction(...args);"],
 ]);
 
+const { getSales } = await loadActions("../src/features/sales/data.ts", [
+	['import { cache } from "react";', "const cache = (read) => read;"],
+	['"@/features/quotations/quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
+]);
+
 const { updateCompanySettingsAction } = await loadActions("../src/features/settings/actions.ts", [
 	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
 ]);
@@ -419,6 +424,10 @@ function setConfirmClient(rows, { changedMeanwhile = false } = {}) {
 					writes.push([table, values]);
 					return query;
 				},
+				insert(values) {
+					writes.push([table, values]);
+					return query;
+				},
 				then: (resolve, reject) =>
 					Promise.resolve({
 						error: null,
@@ -521,10 +530,11 @@ const sellable = (items, quotation = {}) => ({
 	trabajo_quotation_stage: { data: { trabajo_id: "t1" } },
 });
 
-function saleForm(amount) {
+function saleForm(amount, quotationTotal = amount) {
 	const form = confirmForm();
 	form.set("confirmed_on", "2026-12-22");
 	form.set("agreed_amount", amount);
+	form.set("quotation_total", quotationTotal);
 	return form;
 }
 
@@ -540,7 +550,7 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 		}
 		for (const amount of ["0", "0.004"]) {
 			const writes = setConfirmClient(sellable([{ amount: 500 }], { total: 500 }));
-			assert.match((await close(state, saleForm(amount))).error, /venta de \$0/);
+			assert.match((await close(state, saleForm(amount, "500"))).error, /venta de \$0/);
 			assert.deepEqual(writes, []);
 		}
 	});
@@ -548,7 +558,7 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 	test(`desde ${route} se cierra una venta con total`, async () => {
 		for (const [items, subtotal] of [[[{ amount: "0.01" }], 0.01], [[], 5000]]) {
 			const writes = setConfirmClient(sellable(items, { subtotal, total: subtotal }));
-			const result = await close({ error: null, success: null }, saleForm("0.01"));
+			const result = await close({ error: null, success: null }, saleForm("0.01", String(subtotal)));
 			assert.equal(result.error, null);
 			assert.deepEqual(writes.map(([table]) => table), ["trabajo_quotation_stage", "trabajo_sale_stage", "trabajos"]);
 			assert.equal(writes[1][1].agreed_amount, 0.01);
@@ -556,6 +566,147 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 		}
 	});
 }
+
+/**
+ * Una base en memoria con un trabajo en venta. `onWrite(table, db)` corre después
+ * de cada escritura que cambió algo, como lo haría otra persona en ese momento.
+ */
+function useSaleDatabase({ total = 1000, sale = null, onWrite = () => {} } = {}) {
+	const db = {
+		trabajos: [{ id: "t1", status: "open", current_stage: "venta", cotizacion_completed_at: "2026-12-02", venta_completed_at: null }],
+		quotations: [{ id: "q1", trabajo_id: "t1", quotation_number: "C-1", subtotal: total, total, project: "Ana", items: [{ amount: total }] }],
+		trabajo_quotation_stage: [{ trabajo_id: "t1" }],
+		trabajo_sale_stage: sale ? [{ trabajo_id: "t1", quotation_id: "q1", confirmed_on: "2026-12-02", notes: "", completed_at: null, ...sale }] : [],
+	};
+	db.setTotal = (value) => Object.assign(db.quotations[0], { subtotal: value, total: value, items: [{ amount: value }] });
+	globalThis.__deleteTestClient = {
+		from(table) {
+			const filters = [];
+			let write = null;
+			let one = false;
+			const filter = (test) => (filters.push(test), query);
+			const query = {
+				select: () => query,
+				order: () => query,
+				eq: (column, value) => filter((row) => row[column] === value),
+				is: (column, value) => filter((row) => (row[column] ?? null) === value),
+				neq: (column, value) => filter((row) => row[column] !== value),
+				in: (column, values) => filter((row) => values.includes(row[column])),
+				single: () => ((one = true), query),
+				maybeSingle: () => ((one = true), query),
+				insert: (values) => ((write = () => (db[table].length ? null : db[table].push({ ...values }) && 1)), query),
+				upsert: (values) => ((write = () => (db[table][0] ? Object.assign(db[table][0], values) : db[table].push({ ...values })) && 1), query),
+				update: (values) => ((write = (rows) => rows.map((row) => Object.assign(row, values)).length), query),
+				delete: () => ((write = (rows) => ((db[table] = db[table].filter((row) => !rows.includes(row))), rows.length)), query),
+				then: (resolve, reject) => {
+					const rows = db[table].filter((row) => filters.every((test) => test(row)));
+					const count = write ? write(rows) : null;
+					const data = structuredClone(one ? ((write ? db[table] : rows)[0] ?? null) : rows);
+					if (count) onWrite(table, db);
+					return Promise.resolve({ data, count, error: count === null && write ? { code: "23505" } : null }).then(resolve, reject);
+				},
+			};
+			return query;
+		},
+	};
+	return db;
+}
+const saleState = { error: null, success: null };
+const isOpen = (db) => db.trabajos[0].current_stage === "venta" && db.trabajos[0].venta_completed_at === null;
+
+test("la tarjeta de ventas muestra el total vigente, no la copia de cuando se confirmó", async () => {
+	useSaleDatabase({ total: 1500, sale: { agreed_amount: 1000 } });
+	const [open] = await getSales();
+	assert.equal(open.quotation_amount, 1500);
+	assert.equal(open.confirmed_amount, 1000);
+	// Una venta que ya se cerró conserva su monto.
+	useSaleDatabase({ total: 1500, sale: { agreed_amount: 900, completed_at: "2026-12-03" } });
+	const [closed] = await getSales();
+	assert.equal(closed.quotation_amount, 900);
+	assert.equal(closed.confirmed_amount, null);
+});
+
+for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista de ventas", confirmSaleAction]]) {
+	test(`desde ${route} no se cierra con un monto que ya cambió`, async () => {
+		const db = useSaleDatabase({ total: 1500, sale: { agreed_amount: 1000 } });
+		const before = structuredClone(db.trabajo_sale_stage);
+		const result = await close(saleState, saleForm("1000"));
+		assert.match(result.error, /cambió de \$1,000\.00 a \$1,500\.00 y la venta no se cerró/);
+		assert.equal(result.success, null);
+		assert.equal(result.quotationTotal, 1500);
+		assert.ok(isOpen(db));
+		assert.deepEqual(db.trabajo_sale_stage, before);
+
+		// Al confirmar el monto nuevo sí se cierra.
+		assert.equal((await close(saleState, saleForm("1500"))).error, null);
+		assert.equal(db.trabajos[0].current_stage, "descargables");
+		assert.equal(db.trabajo_sale_stage[0].agreed_amount, 1500);
+	});
+
+	test(`desde ${route} una pantalla que no dice qué total mostró tampoco cierra`, async () => {
+		const db = useSaleDatabase();
+		const form = saleForm("1000");
+		form.delete("quotation_total");
+		const result = await close(saleState, form);
+		assert.match(result.error, /ahora tiene un total de \$1,000\.00 y la venta no se cerró/);
+		assert.ok(isOpen(db));
+	});
+}
+
+test("un monto acordado distinto al de la cotización se respeta si la cotización no cambió", async () => {
+	const db = useSaleDatabase({ total: 1000, sale: { agreed_amount: 1000 } });
+	assert.equal((await saveTrabajoVentaAction(saleState, saleForm("900", "1000"))).error, null);
+	assert.equal(db.trabajo_sale_stage[0].agreed_amount, 900);
+	// Si cambió, también se avisa: el acuerdo se hizo viendo otro total.
+	useSaleDatabase({ total: 1200 });
+	assert.equal((await saveTrabajoVentaAction(saleState, saleForm("900", "1000"))).quotationTotal, 1200);
+});
+
+for (const table of ["trabajo_quotation_stage", "trabajo_sale_stage", "trabajos"]) {
+	test(`si la cotización cambia mientras se cierra (al escribir ${table}), la venta queda abierta`, async () => {
+		for (const [sale, newTotal] of [[null, 1500], [{ agreed_amount: 1000 }, 1500], [{ agreed_amount: 1000 }, 0]]) {
+			let changed = false;
+			const db = useSaleDatabase({
+				sale,
+				onWrite(written) {
+					if (written === table && !changed) {
+						changed = true;
+						db.setTotal(newTotal);
+					}
+				},
+			});
+			const before = structuredClone(db.trabajo_sale_stage);
+			const result = await confirmSaleAction(saleState, saleForm("1000"));
+			assert.ok(changed);
+			assert.match(result.error, newTotal ? /cambió de \$1,000\.00 a \$1,500\.00/ : /total de \$0/);
+			assert.equal(result.quotationTotal, newTotal || undefined);
+			assert.ok(isOpen(db));
+			assert.deepEqual(db.trabajo_sale_stage, before);
+		}
+	});
+}
+
+test("si otra persona cierra la venta al mismo tiempo, la suya no se pierde", async () => {
+	for (const table of ["trabajo_quotation_stage", "trabajo_sale_stage"]) {
+		let closed = false;
+		const theirs = { agreed_amount: 950, completed_at: "2026-12-22T00:00:00Z" };
+		const db = useSaleDatabase({
+			sale: { agreed_amount: 1000 },
+			onWrite(written) {
+				if (written !== table || closed) return;
+				closed = true;
+				Object.assign(db.trabajo_sale_stage[0], theirs);
+				Object.assign(db.trabajos[0], { current_stage: "descargables", venta_completed_at: theirs.completed_at });
+			},
+		});
+		const result = await confirmSaleAction(saleState, saleForm("1000"));
+		assert.ok(result.error);
+		assert.equal(result.success, null);
+		assert.equal(db.trabajos[0].venta_completed_at, theirs.completed_at);
+		assert.equal(db.trabajo_sale_stage[0].agreed_amount, 950);
+		assert.equal(db.trabajo_sale_stage[0].completed_at, theirs.completed_at);
+	}
+});
 
 test("los datos de la empresa solo se dan por guardados si la base cambió la fila", async () => {
 	const form = new FormData();
