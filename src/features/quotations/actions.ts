@@ -11,19 +11,27 @@ import {
 	normalizeQuotationItems,
 	parseQuotationItems,
 } from "./quotation-items";
+import { claimQuotation, getQuotationVersion } from "./quotation-version";
 import type { QuotationItem } from "@/types/quotation";
 
 export type QuotationActionState = {
 	error: string | null;
 	success?: boolean;
 	quotationId?: string;
+	version?: string;
+	conflictVersion?: string;
 };
 
 export type DraftSaveState = {
 	success: boolean;
 	quotationId?: string;
+	version?: string;
 	error?: string;
+	conflictVersion?: string;
 };
+
+const MISSING_QUOTATION_ERROR =
+	"Esta cotización ya no existe o no se puede editar. Copia lo que necesites antes de salir de esta pantalla.";
 
 const LINKED_SALE_ERROR =
 	"Esta cotización está vinculada a una venta y no se puede eliminar. La cotización y sus productos no cambiaron.";
@@ -397,7 +405,13 @@ export async function createQuotationAction(
 		revalidatePath(`/admin/trabajos/${trabajoId}`);
 	}
 
-	return { error: null, success: true, quotationId };
+	const { version } = await getQuotationVersion(supabase, quotationId);
+	return {
+		error: null,
+		success: true,
+		quotationId,
+		version: version ?? undefined,
+	};
 }
 
 export async function updateQuotationAction(
@@ -434,6 +448,23 @@ export async function updateQuotationAction(
 	const items = itemsResult.items;
 	const supabase = await createSupabaseServerClient();
 
+	const claim = await claimQuotation(
+		supabase,
+		quotationId,
+		getString(formData, "version"),
+	);
+	if (claim.status === "conflict") {
+		return { error: null, quotationId, conflictVersion: claim.version };
+	}
+	if (claim.status === "missing") return { error: MISSING_QUOTATION_ERROR };
+	if (claim.status === "error") {
+		logQuotationDatabaseError("updateQuotationAction claim", claim.error);
+		return {
+			error:
+				"No se pudo actualizar la cotización. Los datos anteriores no cambiaron.",
+		};
+	}
+
 	// La función guarda la cotización y reemplaza sus productos en una sola
 	// transacción: si algo falla, se conservan los datos anteriores.
 	const { data: savedQuotationId, error: quotationError } = await supabase.rpc(
@@ -455,7 +486,10 @@ export async function updateQuotationAction(
 	if (quotationError || !savedQuotationId) {
 		logQuotationDatabaseError("updateQuotationAction atomic", quotationError);
 		if (isUniqueViolation(quotationError)) {
-			return { error: "Este trabajo ya tiene otra cotización vinculada." };
+			return {
+				error: "Este trabajo ya tiene otra cotización vinculada.",
+				version: claim.version,
+			};
 		}
 
 		// Sin código, la base no confirmó el rechazo (por ejemplo, se perdió la
@@ -464,6 +498,7 @@ export async function updateQuotationAction(
 			error: quotationError?.code
 				? "No se pudo actualizar la cotización. Los datos anteriores no cambiaron."
 				: "No se pudo confirmar si la cotización se guardó. Ábrela en otra pestaña y revisa sus datos antes de volver a guardar.",
+			version: claim.version,
 		};
 	}
 
@@ -476,11 +511,18 @@ export async function updateQuotationAction(
 		revalidatePath(`/admin/trabajos/${trabajoId}`);
 	}
 
-	return { error: null, success: true, quotationId };
+	const { version } = await getQuotationVersion(supabase, quotationId);
+	return {
+		error: null,
+		success: true,
+		quotationId,
+		version: version ?? undefined,
+	};
 }
 
 export async function saveDraftAction(data: {
 	quotationId?: string;
+	version?: string;
 	trabajoId?: string;
 	supplierName?: string;
 	project?: string;
@@ -540,6 +582,30 @@ export async function saveDraftAction(data: {
 		quotationNumber = await generateQuotationNumber();
 	}
 
+	let claimedVersion: string | undefined;
+	if (data.quotationId) {
+		const claim = await claimQuotation(
+			supabase,
+			data.quotationId,
+			data.version,
+		);
+		if (claim.status === "conflict") {
+			return {
+				success: false,
+				quotationId: data.quotationId,
+				conflictVersion: claim.version,
+			};
+		}
+		if (claim.status === "missing") {
+			return { success: false, error: MISSING_QUOTATION_ERROR };
+		}
+		if (claim.status === "error") {
+			logQuotationDatabaseError("saveDraftAction claim", claim.error);
+			return { success: false, error: "No se pudo guardar el borrador." };
+		}
+		claimedVersion = claim.version;
+	}
+
 	const { data: savedQuotationId, error: draftError } = await supabase.rpc(
 		"save_quotation_draft",
 		{
@@ -566,8 +632,14 @@ export async function saveDraftAction(data: {
 				!isQuotationNumberTaken(draftError)
 					? "Este trabajo ya tiene una cotización vinculada."
 					: "No se pudo guardar el borrador.",
+			version: claimedVersion,
 		};
 	}
 
-	return { success: true, quotationId: savedQuotationId };
+	const { version } = await getQuotationVersion(supabase, savedQuotationId);
+	return {
+		success: true,
+		quotationId: savedQuotationId,
+		version: version ?? undefined,
+	};
 }

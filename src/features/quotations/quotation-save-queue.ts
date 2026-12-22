@@ -1,20 +1,29 @@
-type SaveResult = { quotationId?: string };
+export type QuotationSaveTarget = {
+	quotationId: string | null;
+	/** Versión que esta pantalla conoce; ver `quotation-version.ts`. */
+	version: string | null;
+};
+
+type SaveResult = { quotationId?: string; version?: string };
 
 /**
  * Ejecuta los guardados de una cotización de uno en uno y entrega a cada uno el
- * id obtenido por el anterior. Así el autoguardado y el envío del formulario
- * nunca crean dos cotizaciones para la misma captura.
+ * id y la versión que dejó el anterior. Así el autoguardado y el envío del
+ * formulario nunca crean dos cotizaciones ni chocan entre sí.
  */
-export function createQuotationSaveQueue(initialQuotationId: string | null) {
-	let quotationId = initialQuotationId;
+export function createQuotationSaveQueue(initial: QuotationSaveTarget) {
+	let target = initial;
 	let lastSave: Promise<unknown> = Promise.resolve();
 
 	return function enqueueSave<T extends SaveResult | void>(
-		save: (quotationId: string | null) => Promise<T>,
+		save: (target: QuotationSaveTarget) => Promise<T>,
 	): Promise<T> {
 		const nextSave = lastSave.then(async () => {
-			const result = await save(quotationId);
-			if (result?.quotationId) quotationId = result.quotationId;
+			const result = await save(target);
+			target = {
+				quotationId: result?.quotationId ?? target.quotationId,
+				version: result?.version ?? target.version,
+			};
 			return result;
 		});
 		lastSave = nextSave.catch(() => undefined);
