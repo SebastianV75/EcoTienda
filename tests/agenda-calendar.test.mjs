@@ -21,5 +21,5 @@ test("el calendario móvil no recorta semanas en pantallas bajas ni tabletas", (
 	const [, gridClass] = html.match(/<div class="([^"]*)"><button/);
 	assert.match(gridClass, /grid-cols-7/);
 	assert.doesNotMatch(gridClass, /max-h-|overflow-hidden|(^|\s)h-/);
-	assert.equal(html.match(/<button/g).length % 7, 0);
+	assert.equal(html.match(/<button/g).length, 42);
 });
