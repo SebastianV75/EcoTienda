@@ -158,7 +158,17 @@ export async function createQuotationFromVisita(
 					.from("quotation_items")
 					.delete()
 					.eq("quotation_id", quotation.id);
-				await supabase.from("quotations").delete().eq("id", quotation.id);
+				const { error: cleanupError } = await supabase
+					.from("quotations")
+					.delete()
+					.eq("id", quotation.id);
+				if (cleanupError) {
+					// Queda sin productos: el aviso de la visita la muestra como incompleta.
+					console.error(
+						"[Visita→Cotización] No se pudo retirar la cotización incompleta:",
+						{ code: cleanupError.code },
+					);
+				}
 				return {
 					quotationId: null,
 					error: "No se pudo completar la cotización generada desde la visita.",

@@ -81,6 +81,17 @@ export async function createVisitQuotationAction(
 		};
 	}
 
+	// Un trabajo antiguo puede tener su cotización en la etapa, sin fila propia.
+	const { data: stageQuotation, error: stageError } = await supabase
+		.from("trabajo_quotation_stage")
+		.select("trabajo_id")
+		.eq("trabajo_id", trabajoId)
+		.maybeSingle();
+	if (stageError) return { error: RETRY_ERROR };
+	if (stageQuotation) {
+		return { error: "Este trabajo ya tiene una cotización registrada." };
+	}
+
 	const { quotationId, error } = await createQuotationFromVisita(
 		supabase,
 		visitaResult.data as VisitaPayload,

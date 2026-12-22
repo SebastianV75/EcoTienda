@@ -8,10 +8,11 @@ import { VisitWorkerAssignmentForm } from "@/features/trabajos/components/visit-
 import { loadAuthorizedVisitWork } from "@/features/trabajos/visit-access";
 import { VisitContactDetails } from "@/features/trabajos/components/visit-contact-details";
 import { VisitQuotationNotice } from "@/features/trabajos/components/visit-quotation-notice";
-import { getQuotationByTrabajoId } from "@/features/quotations/data";
 import { needsVisitQuotation } from "@/features/trabajos/rules";
+import { getVisitQuotationStatus } from "@/features/trabajos/visit-quotation-status";
 import { getVisitContact } from "@/features/trabajos/visit-contact";
 import { getActiveWorkers } from "@/features/workers/data";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const formRoutes = [
 	{
@@ -100,22 +101,30 @@ export default async function WorkVisitHubPage({
 	const contact = getVisitContact(work);
 	const visitTitle = contact.name || "Visita técnica";
 	const isAwaitingQuotation = needsVisitQuotation(work);
-	const quotation = isAwaitingQuotation
-		? await getQuotationByTrabajoId(trabajoId)
+	const quotationStatus = isAwaitingQuotation
+		? await getVisitQuotationStatus(
+				await createSupabaseServerClient(),
+				trabajoId,
+				work.visita,
+			)
 		: null;
 
 	return (
 		<AppShell
 			role={shellRole}
 			title={visitTitle}
-			description="Elegí el formulario que corresponde para este trabajo."
+			description={
+				isAwaitingQuotation
+					? "La visita ya está guardada."
+					: "Elegí el formulario que corresponde para este trabajo."
+			}
 			email={user.email}
 		>
 			<div className="space-y-4">
-				{isAwaitingQuotation ? (
+				{quotationStatus ? (
 					<VisitQuotationNotice
 						trabajoId={trabajoId}
-						hasQuotation={Boolean(quotation)}
+						status={quotationStatus}
 					/>
 				) : null}
 <section className="rounded-panel border border-[var(--border-soft)] bg-white p-5 shadow-panel sm:p-6">
@@ -128,8 +137,9 @@ export default async function WorkVisitHubPage({
 								{visitTitle}
 							</h1>
 							<p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">
-								Abrí el formulario que corresponde y cargá esta visita sobre
-								este trabajo.
+								{isAwaitingQuotation
+									? "Los datos de esta visita ya están guardados en este trabajo."
+									: "Abrí el formulario que corresponde y cargá esta visita sobre este trabajo."}
 							</p>
 							<div className="mt-4 rounded-card border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3">
 								<p className="text-xs font-semibold uppercase tracking-eyebrow text-[var(--brand-strong)]">
@@ -171,6 +181,7 @@ export default async function WorkVisitHubPage({
 					) : null}
 				</section>
 
+				{isAwaitingQuotation && shellRole !== "admin" ? null : (
 				<section className="rounded-panel border border-[var(--border-soft)] bg-white p-5 shadow-panel sm:p-6">
 					<div className="space-y-4">
 						{shellRole === "admin" ? (
@@ -200,6 +211,7 @@ export default async function WorkVisitHubPage({
 							</div>
 						)}
 
+						{isAwaitingQuotation ? null : (
 						<div className="space-y-3">
 							{formRoutes.map((route) => (
 								<Link
@@ -228,8 +240,10 @@ export default async function WorkVisitHubPage({
 								</Link>
 							))}
 						</div>
+						)}
 					</div>
 				</section>
+				)}
 			</div>
 		</AppShell>
 	);

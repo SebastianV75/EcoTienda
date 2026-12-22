@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { Alert } from "@/components/ui/feedback";
 import { StatusFeedback } from "@/components/ui/status-feedback";
 
 import { createVisitQuotationAction } from "../visit-quotation-actions";
+import type { VisitQuotationStatus } from "../visit-quotation-status";
 
 /** Genera la cotización con los datos ya guardados de la visita. */
 export function VisitQuotationRetry({ trabajoId }: { trabajoId: string }) {
@@ -29,37 +30,57 @@ export function VisitQuotationRetry({ trabajoId }: { trabajoId: string }) {
 	);
 }
 
+const notices = {
+	ready: {
+		title: "Visita guardada",
+		text: "La cotización ya está creada. La oficina completa el proveedor y los precios.",
+	},
+	missing: {
+		title: "La visita está guardada, pero falta su cotización",
+		text: "No captures la visita otra vez. Crea la cotización con los datos que ya guardaste.",
+	},
+	incomplete: {
+		title: "La visita está guardada, pero su cotización quedó sin productos",
+		text: "No captures la visita otra vez. Avisa a la oficina para que agregue los productos a la cotización.",
+	},
+	unknown: {
+		title: "La visita está guardada, pero no pudimos comprobar su cotización",
+		text: "No captures la visita otra vez. Recarga la página para comprobarlo.",
+	},
+} satisfies Record<VisitQuotationStatus, { title: string; text: string }>;
+
 export function VisitQuotationNotice({
 	trabajoId,
-	hasQuotation,
+	status,
 }: {
 	trabajoId: string;
-	hasQuotation: boolean;
+	status: VisitQuotationStatus;
 }) {
-	if (hasQuotation) {
-		return (
-			<StatusFeedback variant="success">
-				<p className="font-semibold">Visita guardada</p>
-				<p className="mt-1">
-					La cotización ya está creada. La oficina completa el proveedor y los
-					precios.
-				</p>
-			</StatusFeedback>
-		);
-	}
+	const noticeRef = useRef<HTMLDivElement>(null);
+	const previousStatus = useRef(status);
+
+	// Al crearla desaparece el botón que tenía el foco: pasarlo al resultado.
+	useEffect(() => {
+		if (previousStatus.current === "missing" && status !== "missing") {
+			noticeRef.current?.focus();
+		}
+		previousStatus.current = status;
+	}, [status]);
 
 	return (
-		<Alert variant="warning" className="space-y-3">
-			<div>
-				<p className="font-semibold">
-					La visita está guardada, pero falta su cotización
-				</p>
-				<p className="mt-1">
-					No captures la visita otra vez. Crea la cotización con los datos que ya
-					guardaste.
-				</p>
-			</div>
-			<VisitQuotationRetry trabajoId={trabajoId} />
-		</Alert>
+		<div ref={noticeRef} tabIndex={-1} className="rounded-[22px]">
+			<StatusFeedback
+				variant={status === "ready" ? "success" : "warning"}
+				className="space-y-3"
+			>
+				<div>
+					<p className="font-semibold">{notices[status].title}</p>
+					<p className="mt-1">{notices[status].text}</p>
+				</div>
+				{status === "missing" ? (
+					<VisitQuotationRetry trabajoId={trabajoId} />
+				) : null}
+			</StatusFeedback>
+		</div>
 	);
 }

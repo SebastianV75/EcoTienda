@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { createQuotationFromVisita } from "../src/features/trabajos/create-quotation-from-visita.ts";
 import { getVisitSaveRedirectPath } from "../src/features/trabajos/visit-save-redirect.ts";
+import { getVisitQuotationStatus } from "../src/features/trabajos/visit-quotation-status.ts";
 import { createVisitQuotationAction } from "../src/features/trabajos/visit-quotation-actions.ts";
 
 const visita = {
@@ -20,7 +21,7 @@ const visita = {
 };
 
 /** Base en memoria con las restricciones que importan aquí. */
-function fakeDatabase({ trabajo = {}, quotations = [], failItems = false, raceOnInsert } = {}) {
+function fakeDatabase({ trabajo = {}, quotations = [], failItems = false, failDelete = false, stageQuotation = false, raceOnInsert } = {}) {
 	const tables = {
 		trabajos: [
 			{
@@ -37,6 +38,7 @@ function fakeDatabase({ trabajo = {}, quotations = [], failItems = false, raceOn
 		trabajo_visita_stage: [visita],
 		quotations: [...quotations],
 		quotation_items: [],
+		trabajo_quotation_stage: stageQuotation ? [{ trabajo_id: "work-1" }] : [],
 	};
 	const run = (query) => {
 		const rows = tables[query.table];
@@ -61,6 +63,7 @@ function fakeDatabase({ trabajo = {}, quotations = [], failItems = false, raceOn
 			return { data: row, error: null };
 		}
 		if (query.delete) {
+			if (failDelete) return { data: null, error: { code: "XX000" } };
 			tables[query.table] = rows.filter((row) => !matches(row));
 			return { data: null, error: null };
 		}
@@ -165,6 +168,29 @@ test("a failure saving products leaves no partial quotation, and a retry works",
 	assert.deepEqual(await retry(), { error: null });
 	assert.deepEqual(await retry(), { error: null });
 	assert.equal(working.tables.quotations.length, 1);
+});
+
+test("a quotation left without products is reported as incomplete, not as ready", async () => {
+	const database = use(fakeDatabase({ failItems: true, failDelete: true }), technician, assigned);
+	assert.equal(await getVisitQuotationStatus(database, "work-1", visita), "missing");
+	assert.match((await retry()).error, /La visita sigue guardada/);
+	assert.equal(database.tables.quotations.length, 1);
+	assert.equal(await getVisitQuotationStatus(database, "work-1", visita), "incomplete");
+
+	database.tables.quotations[0].items = [{ id: "item-1" }];
+	assert.equal(await getVisitQuotationStatus(database, "work-1", visita), "ready");
+});
+
+test("a failed lookup never claims that the quotation is missing", async () => {
+	const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: null, error: { code: "XX000" } }) };
+	assert.equal(await getVisitQuotationStatus({ from: () => query }, "work-1", visita), "unknown");
+});
+
+test("a quotation kept in the older stage record is not created again", async () => {
+	const database = use(fakeDatabase({ stageQuotation: true }), technician, assigned);
+	assert.equal(await getVisitQuotationStatus(database, "work-1", visita), "ready");
+	assert.match((await retry()).error, /ya tiene una cotización/);
+	assert.equal(database.tables.quotations.length, 0);
 });
 
 test("a technician cannot create the quotation of someone else's visit", async () => {

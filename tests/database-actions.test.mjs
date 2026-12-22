@@ -290,7 +290,7 @@ test("una venta confirmada en la noche queda con el día del negocio", async (t)
 	// 31 de diciembre, 20:30 en Chihuahua: en UTC ya es 1 de enero.
 	t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T02:30:00Z") });
 	const rows = {
-		quotations: { data: { id: "q1", subtotal: 20, status: "sent" }, count: 1 },
+		quotations: { data: { id: "q1", subtotal: 20, status: "sent", supplier_name: "Solar MX" }, count: 1 },
 		quotation_items: { data: [{ amount: 20 }] },
 		trabajos: { data: { current_stage: "cotizacion", visita_completed_at: "2026-12-30T18:00:00Z" }, count: 1 },
 	};
@@ -318,4 +318,8 @@ test("una venta confirmada en la noche queda con el día del negocio", async (t)
 	assert.equal((await confirmQuotationAction({ error: null }, form))?.error ?? null, null);
 	assert.equal(sales.length, 1);
 	assert.equal(sales[0].confirmed_on, "2026-12-31");
+
+	rows.quotations.data.supplier_name = "";
+	assert.match((await confirmQuotationAction({ error: null }, form)).error, /Falta el proveedor/);
+	assert.equal(sales.length, 1);
 });
