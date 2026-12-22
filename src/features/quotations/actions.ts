@@ -10,7 +10,6 @@ import {
 	calculateQuotationTotals,
 	normalizeQuotationItems,
 	parseQuotationItems,
-	toQuotationItemRows,
 } from "./quotation-items";
 import type { QuotationItem } from "@/types/quotation";
 
@@ -46,6 +45,10 @@ function logQuotationDatabaseError(
 
 function isUniqueViolation(error: { code?: string } | null) {
 	return error?.code === "23505";
+}
+
+function isQuotationNumberTaken(error: { message?: string } | null) {
+	return error?.message?.includes("quotation_number") ?? false;
 }
 
 export async function deleteQuotationAction(
@@ -302,8 +305,6 @@ export async function createQuotationAction(
 		return { error: itemsResult.error };
 	}
 
-	const items = itemsResult.items;
-	const { subtotal, total } = calculateQuotationTotals(items);
 	const supabase = await createSupabaseServerClient();
 
 	if (trabajoId) {
@@ -352,52 +353,40 @@ export async function createQuotationAction(
 
 	const quotationNumber = await generateQuotationNumber();
 
-	const { data: quotation, error: quotationError } = await supabase
-		.from("quotations")
-		.insert({
-			quotation_number: quotationNumber,
-			trabajo_id: trabajoId || null,
-			supplier_name: supplierName,
-			project: project || null,
-			terms_and_conditions: termsAndConditions || null,
-			order_deadline: orderDeadline || null,
-			expected_delivery: expectedDelivery || null,
-			subtotal,
-			total,
-			status: "draft",
-		})
-		.select("id")
-		.single();
+	// La función crea la cotización y sus productos en una sola transacción: si
+	// algo falla, no queda una cotización incompleta.
+	const { data: quotationId, error: quotationError } = await supabase.rpc(
+		"save_quotation_draft",
+		{
+			p_quotation_id: null,
+			p_trabajo_id: trabajoId || null,
+			p_quotation_number: quotationNumber,
+			p_supplier_name: supplierName,
+			p_project: project,
+			p_status: "draft",
+			p_terms_and_conditions: termsAndConditions || null,
+			p_order_deadline: orderDeadline || null,
+			p_expected_delivery: expectedDelivery || null,
+			p_items: itemsResult.items,
+		},
+	);
 
-	if (quotationError || !quotation) {
-		logQuotationDatabaseError(
-			"createQuotationAction quotation",
-			quotationError,
-		);
-		return {
-			error:
-				trabajoId && isUniqueViolation(quotationError)
-					? "Este trabajo ya tiene una cotización vinculada."
-					: "No se pudo crear la cotización.",
-		};
-	}
-
-	if (items.length > 0) {
-		const itemsWithQuotationId = toQuotationItemRows(quotation.id, items);
-
-		const { error: itemsError } = await supabase
-			.from("quotation_items")
-			.insert(itemsWithQuotationId);
-
-		if (itemsError) {
-			logQuotationDatabaseError("createQuotationAction items", itemsError);
-			await supabase
-				.from("quotation_items")
-				.delete()
-				.eq("quotation_id", quotation.id);
-			await supabase.from("quotations").delete().eq("id", quotation.id);
-			return { error: "No se pudieron guardar los productos." };
+	if (quotationError || !quotationId) {
+		logQuotationDatabaseError("createQuotationAction atomic", quotationError);
+		if (isUniqueViolation(quotationError)) {
+			return {
+				error: isQuotationNumberTaken(quotationError)
+					? "Otra persona creó una cotización al mismo tiempo. Intenta de nuevo."
+					: "Este trabajo ya tiene una cotización vinculada.",
+			};
 		}
+
+		// Sin código, la base no confirmó el rechazo: pudo haberse creado.
+		return {
+			error: quotationError?.code
+				? "No se pudo crear la cotización. No se guardó ningún dato."
+				: "No se pudo confirmar si la cotización se creó. Búscala en la lista de cotizaciones antes de volver a intentarlo.",
+		};
 	}
 
 	revalidatePath("/admin");
@@ -408,7 +397,7 @@ export async function createQuotationAction(
 		revalidatePath(`/admin/trabajos/${trabajoId}`);
 	}
 
-	return { error: null, success: true, quotationId: quotation.id };
+	return { error: null, success: true, quotationId };
 }
 
 export async function updateQuotationAction(
@@ -572,7 +561,9 @@ export async function saveDraftAction(data: {
 		return {
 			success: false,
 			error:
-				data.trabajoId && isUniqueViolation(draftError)
+				data.trabajoId &&
+				isUniqueViolation(draftError) &&
+				!isQuotationNumberTaken(draftError)
 					? "Este trabajo ya tiene una cotización vinculada."
 					: "No se pudo guardar el borrador.",
 		};
