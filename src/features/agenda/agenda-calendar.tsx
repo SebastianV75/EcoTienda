@@ -193,7 +193,7 @@ export function AgendaCalendar({
 				))}
 			</div>
 
-			<div className="mt-3 grid max-h-[50vh] grid-cols-7 gap-1 overflow-hidden lg:hidden">
+			<div className="mt-3 grid grid-cols-7 gap-1 lg:hidden">
 				{days.map((day) => (
 					<AgendaCalendarDayCard
 						key={day.isoDate}

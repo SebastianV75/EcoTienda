@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 import {
 	agendaItemStateBadgeClasses,
@@ -41,12 +42,25 @@ export function AgendaItemPeek({
 	selectedDate,
 	onClear,
 }: AgendaItemPeekProps) {
+	const panelRef = useRef<HTMLElement>(null);
+
+	// En pantallas chicas el panel queda debajo del calendario y podría abrirse
+	// fuera de la vista.
+	useEffect(() => {
+		// Desde `lg` el panel ya está al lado del calendario.
+		if (!selectedDate || window.matchMedia("(min-width: 64rem)").matches) return;
+		panelRef.current?.scrollIntoView({ block: "nearest" });
+	}, [selectedDate]);
+
 	if (items.length === 0) {
 		return null;
 	}
 
 	return (
-		<aside className="rounded-[24px] border border-[var(--border-soft)] bg-white p-4 shadow-sm lg:h-full lg:min-h-[520px] lg:rounded-[28px] lg:p-6 lg:shadow-none">
+		<aside
+			ref={panelRef}
+			className="scroll-mt-4 scroll-mb-28 rounded-[24px] border border-[var(--border-soft)] bg-white p-4 shadow-sm lg:h-full lg:min-h-[520px] lg:rounded-[28px] lg:p-6 lg:shadow-none"
+		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
 					<p className="text-xs font-semibold uppercase tracking-[0.24em] text-[var(--brand-strong)]">
