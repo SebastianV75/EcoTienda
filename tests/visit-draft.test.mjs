@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
+import { withDraftsClearedOnExit } from "../src/features/trabajos/visit-draft-sign-out.ts";
 import {
 	classifyVisitActionError,
+	clearVisitDrafts,
 	collectDraftValues,
 	purgeVisitDrafts,
+	readSignOutMark,
 	readVisitDraft,
 	visitDraftKey,
 	writeVisitDraft,
@@ -82,4 +86,71 @@ test("solo un redirect fuera del acceso cuenta como visita guardada", () => {
 	assert.equal(classifyVisitActionError(redirectTo("/unauthorized")), "redirect");
 	assert.equal(classifyVisitActionError(new TypeError("Failed to fetch")), "failed");
 	assert.equal(classifyVisitActionError({ digest: "123456" }), "failed");
+});
+
+const redirectError = (url) => Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;push;${url};307;` });
+
+/** Ejecuta la acción envuelta con un `localStorage` que tiene dos borradores y un dato ajeno. */
+async function exitWith(action) {
+	const storage = fakeStorage({ ajeno: "se queda" });
+	writeVisitDraft(storage, visitDraftKey("u1", "visita-paneles", "t1"), { signature: "data:image/png;base64,AA" });
+	writeVisitDraft(storage, visitDraftKey("u2", "cambio-220", "t2"), { notes: "x" });
+	globalThis.window = { localStorage: storage };
+	const drafts = () => Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((key) => key.includes(":visit-draft:")).length;
+	let during;
+	try {
+		await withDraftsClearedOnExit(async () => {
+			during = drafts();
+			return action();
+		})().catch(() => {});
+		return { during, after: drafts(), mark: readSignOutMark(storage), other: storage.getItem("ajeno") };
+	} finally {
+		delete globalThis.window;
+	}
+}
+
+test("cerrar sesión quita los borradores de todas las personas y nada más", async () => {
+	for (const url of ["/auth/sign-in", "/auth/sign-in?reset=1", "/auth/sign-in?activated=1"]) {
+		const result = await exitWith(() => { throw redirectError(url); });
+		assert.equal(result.during, 0, "se quitan antes de llamar al servidor");
+		assert.equal(result.after, 0);
+		assert.equal(result.other, "se queda");
+		assert.ok(result.mark, "avisa a los formularios abiertos en otras pestañas");
+	}
+});
+
+test("si la sesión no se cerró, los borradores vuelven", async () => {
+	const offline = await exitWith(() => { throw new TypeError("Failed to fetch"); });
+	const rejected = await exitWith(() => ({ error: "La contraseña es muy corta." }));
+	for (const result of [offline, rejected]) {
+		assert.equal(result.during, 0);
+		assert.equal(result.after, 2);
+		assert.equal(result.mark, null);
+	}
+});
+
+test("cada cierre de sesión cambia la marca, y deshacerlo recupera la anterior", () => {
+	const storage = fakeStorage();
+	clearVisitDrafts(storage, 1);
+	assert.equal(readSignOutMark(storage), "1");
+	const restore = clearVisitDrafts(storage, 2);
+	assert.equal(readSignOutMark(storage), "2");
+	restore();
+	assert.equal(readSignOutMark(storage), "1");
+});
+
+test("ninguna pantalla cierra la sesión sin quitar los borradores", () => {
+	const src = new URL("../src/", import.meta.url);
+	const allowed = {
+		signOutAction: ["components/sign-out-form.tsx", "features/auth/actions.ts"],
+		"auth.signOut": ["features/auth/actions.ts", "features/auth/reset-password-actions.ts", "features/auth/set-password-actions.ts"],
+	};
+	const files = readdirSync(src, { recursive: true }).filter((name) => /\.tsx?$/.test(name));
+	for (const [call, expected] of Object.entries(allowed)) {
+		const found = files.filter((name) => readFileSync(new URL(name, src), "utf8").includes(call));
+		assert.deepEqual(found.sort(), expected, call);
+	}
+	for (const form of ["reset", "set"]) {
+		assert.match(readFileSync(new URL(`features/auth/${form}-password-form.tsx`, src), "utf8"), /withDraftsClearedOnExit\(/);
+	}
 });

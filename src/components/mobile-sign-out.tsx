@@ -1,5 +1,5 @@
 import { ActionButton } from "@/components/ui/action-button";
-import { signOutAction } from "@/features/auth/actions";
+import { SignOutForm } from "@/components/sign-out-form";
 
 type MobileSignOutProps = {
 	email?: string | null;
@@ -15,7 +15,7 @@ export function MobileSignOut({ email }: MobileSignOutProps) {
 			<p className="mt-1 break-all text-sm font-medium text-[var(--brand-deep)]">
 				{email ?? "Usuario desconocido"}
 			</p>
-			<form action={signOutAction} className="mt-3">
+			<SignOutForm className="mt-3">
 				<ActionButton
 					type="submit"
 					pendingLabel="Cerrando…"
@@ -23,7 +23,7 @@ export function MobileSignOut({ email }: MobileSignOutProps) {
 				>
 					Cerrar sesión
 				</ActionButton>
-			</form>
+			</SignOutForm>
 		</div>
 	);
 }

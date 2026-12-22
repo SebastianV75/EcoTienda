@@ -10,6 +10,9 @@ type DraftStorage = Pick<
 
 const PREFIX = "ecotienda:visit-draft:";
 
+/** Cambia al cerrar sesión. No lleva datos de nadie. */
+const SIGN_OUT_KEY = "ecotienda:visit-drafts-cleared";
+
 /** Contienen datos del cliente: no se quedan en el equipo indefinidamente. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CLOCK_MARGIN_MS = 60 * 60 * 1000;
@@ -77,13 +80,42 @@ export function writeVisitDraft(
 	storage.setItem(key, JSON.stringify({ savedAt: now, values }));
 }
 
+/**
+ * Identifica el último cierre de sesión en este navegador. Un formulario que lo ve
+ * cambiar, aunque esté en otra pestaña, ya no debe guardar su borrador.
+ */
+export function readSignOutMark(storage: DraftStorage) {
+	return storage.getItem(SIGN_OUT_KEY);
+}
+
+/** Borra todos los borradores al cerrar sesión. Devuelve cómo deshacerlo. */
+export function clearVisitDrafts(storage: DraftStorage, mark = Date.now()) {
+	const previousMark = readSignOutMark(storage);
+	const removed: [string, string][] = [];
+	for (const key of storageKeys(storage)) {
+		if (!key.startsWith(PREFIX)) continue;
+		removed.push([key, storage.getItem(key) ?? ""]);
+		storage.removeItem(key);
+	}
+	storage.setItem(SIGN_OUT_KEY, String(mark));
+
+	return function restore() {
+		if (previousMark === null) storage.removeItem(SIGN_OUT_KEY);
+		else storage.setItem(SIGN_OUT_KEY, previousMark);
+		for (const [key, value] of removed) storage.setItem(key, value);
+	};
+}
+
+function storageKeys(storage: DraftStorage) {
+	return Array.from({ length: storage.length }, (_, index) =>
+		storage.key(index),
+	).filter((key) => key !== null);
+}
+
 /** Borra los borradores de visita caducados o ilegibles, de cualquier usuario. */
 export function purgeVisitDrafts(storage: DraftStorage, now = Date.now()) {
-	const keys = Array.from({ length: storage.length }, (_, index) =>
-		storage.key(index),
-	);
-	for (const key of keys) {
-		if (key?.startsWith(PREFIX) && !parseDraft(storage.getItem(key), now)) {
+	for (const key of storageKeys(storage)) {
+		if (key.startsWith(PREFIX) && !parseDraft(storage.getItem(key), now)) {
 			storage.removeItem(key);
 		}
 	}

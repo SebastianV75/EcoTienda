@@ -27,7 +27,7 @@ import { AuthStatus } from "@/components/auth-status";
 import { MobileBottomNavigation } from "@/components/mobile-bottom-navigation";
 import { MobileSignOut } from "@/components/mobile-sign-out";
 import { ActionButton } from "@/components/ui/action-button";
-import { signOutAction } from "@/features/auth/actions";
+import { SignOutForm } from "@/components/sign-out-form";
 import { VisitDraftCleanup } from "@/features/trabajos/components/visit-draft-cleanup";
 import { roleConfig } from "@/features/auth/roles";
 import type { AppRole } from "@/types/auth";
@@ -308,7 +308,7 @@ export function AppShell({
 								</p>
 							</div>
 							{email ? (
-								<form action={signOutAction} className="shrink-0">
+								<SignOutForm className="shrink-0">
 									<ActionButton
 										type="submit"
 										pendingLabel="Cerrando…"
@@ -316,7 +316,7 @@ export function AppShell({
 									>
 										Cerrar sesión
 									</ActionButton>
-								</form>
+								</SignOutForm>
 							) : null}
 						</div>
 					</div>
