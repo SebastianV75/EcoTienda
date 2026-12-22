@@ -8,6 +8,7 @@ const stubbedSpecifiers = new Map([
 	// Bundler-only marker; it has no runtime behavior.
 	["server-only", "data:text/javascript,"],
 	["next/link", new URL("./stubs/next-link.mjs", import.meta.url).href],
+	["next/cache", new URL("./stubs/next-cache.mjs", import.meta.url).href],
 	["next/image", new URL("./stubs/next-image.mjs", import.meta.url).href],
 	[
 		"next/navigation",
