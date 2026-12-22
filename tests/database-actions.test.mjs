@@ -46,6 +46,10 @@ const { confirmSaleAction, markSaleAsLostAction } = await loadActions("../src/fe
 	['import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";', "const saveTrabajoVentaAction = (...args) => globalThis.__saveTrabajoVentaAction(...args);"],
 ]);
 
+const { updateCompanySettingsAction } = await loadActions("../src/features/settings/actions.ts", [
+	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
+]);
+
 globalThis.__saveTrabajoVentaAction = saveTrabajoVentaAction;
 
 /** `respond(table, operation)` devuelve lo mismo que PostgREST: sin `count` si no se pide. */
@@ -552,3 +556,33 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 		}
 	});
 }
+
+test("los datos de la empresa solo se dan por guardados si la base cambió la fila", async () => {
+	const form = new FormData();
+	form.set("company_name", "EcoTienda");
+	form.set("payment_terms_days", "30");
+	const save = (count) => {
+		globalThis.__deleteTestClient = {
+			from() {
+				let result = { data: [{ id: "c1" }], error: null };
+				const query = {
+					select: () => query,
+					limit: () => query,
+					eq: () => query,
+					update(_values, options) {
+						// Como PostgREST: sin pedirlo, no hay `count`.
+						result = { data: null, error: null, count: options?.count === "exact" ? count : null };
+						return query;
+					},
+					then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
+				};
+				return query;
+			},
+		};
+		return updateCompanySettingsAction({ error: null, success: false }, form);
+	};
+	assert.deepEqual(await save(1), { error: null, success: true });
+	const blocked = await save(0);
+	assert.equal(blocked.success, false);
+	assert.match(blocked.error, /vuelve a entrar/);
+});

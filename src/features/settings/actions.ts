@@ -113,10 +113,19 @@ export async function updateCompanySettingsAction(
 		)
 		.eq("id", rows[0].id);
 
-	// Si la base no permite la edición, no da error: solo no cambia ninguna fila.
-	if (updateError || count !== 1) {
+	if (updateError) {
 		return {
 			error: "No se pudieron guardar los datos de la empresa.",
+			success: false,
+		};
+	}
+
+	// Si la base no permite la edición, no da error: solo no cambia ninguna fila.
+	// Pasa cuando la sesión todavía lleva el rol anterior de la persona.
+	if (count !== 1) {
+		return {
+			error:
+				"No se guardaron los datos de la empresa. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
 			success: false,
 		};
 	}
