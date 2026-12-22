@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { signOutAction } from "@/features/auth/actions";
+import { SignOutForm } from "@/components/sign-out-form";
 import { UnauthorizedBackButton } from "./back-button";
 
 export default function UnauthorizedPage() {
@@ -49,14 +49,14 @@ export default function UnauthorizedPage() {
 						>
 							Ir al inicio
 						</Link>
-						<form action={signOutAction}>
+						<SignOutForm>
 							<button
 								type="submit"
 								className="inline-flex min-h-12 items-center justify-center px-1 text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--foreground)]"
 							>
 								Cerrar sesión
 							</button>
-						</form>
+						</SignOutForm>
 					</div>
 				</div>
 

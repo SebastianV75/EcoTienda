@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { ActionButton } from "@/components/ui/action-button";
 import { Alert } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/field";
+import { withDraftsClearedOnExit } from "@/features/trabajos/visit-draft-sign-out";
 import {
 	setPasswordAction,
 	type SetPasswordActionState,
@@ -12,8 +13,11 @@ import {
 
 const initialState: SetPasswordActionState = { error: null };
 
+// Al cambiar la contraseña también se cierra la sesión.
+const savePassword = withDraftsClearedOnExit(setPasswordAction);
+
 export function SetPasswordForm() {
-	const [state, formAction] = useActionState(setPasswordAction, initialState);
+	const [state, formAction] = useActionState(savePassword, initialState);
 
 	return (
 		<form action={formAction} className="space-y-5 sm:space-y-6">

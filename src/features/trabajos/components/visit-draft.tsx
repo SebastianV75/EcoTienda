@@ -17,9 +17,10 @@ import { unstable_isUnrecognizedActionError as isOutdatedPageError } from "next/
 import {
 	classifyVisitActionError,
 	collectDraftValues,
+	readSignOutMark,
 	readVisitDraft,
 	visitDraftKey,
-	writeVisitDraft,
+	saveOpenVisitDraft,
 	type VisitDraft as Draft,
 } from "../visit-draft-storage";
 
@@ -121,6 +122,7 @@ export function VisitDraft({
 	const mountedFormRef = useRef<string | null>(null);
 	const [discarded, setDiscarded] = useState(false);
 	const [saveFailed, setSaveFailed] = useState(false);
+	const [signOutMark] = useState(() => withStorage(readSignOutMark));
 
 	// El servidor no conoce el borrador: se lee una vez que la página es interactiva.
 	const isClient = useSyncExternalStore(
@@ -153,11 +155,12 @@ export function VisitDraft({
 		const values = closedRef.current ? null : currentValues();
 		if (!values) return false;
 		const serialized = JSON.stringify(values);
-		if (serialized === lastSavedRef.current) return true;
-		const saved = withStorage((storage) => {
-			writeVisitDraft(storage, key, values);
-			return true;
-		});
+		const saved = withStorage((storage) =>
+			saveOpenVisitDraft(storage, key, values, {
+				openedMark: signOutMark,
+				changed: serialized !== lastSavedRef.current,
+			}),
+		);
 		if (saved) lastSavedRef.current = serialized;
 		setSaveFailed(!saved);
 		return Boolean(saved);
@@ -275,8 +278,8 @@ export function VisitDraft({
 						role="alert"
 						className="sticky top-2 z-10 rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
 					>
-						Este dispositivo no permite guardar un borrador. Guarda la visita
-						antes de cerrar o recargar la página.
+						Lo que captures aquí no se está guardando como borrador. Guarda la
+						visita antes de cerrar o recargar la página.
 					</p>
 				) : null}
 				<Fragment key={formKey}>{children}</Fragment>

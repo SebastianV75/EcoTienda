@@ -1,5 +1,5 @@
 import { ActionButton } from "@/components/ui/action-button";
-import { signOutAction } from "@/features/auth/actions";
+import { SignOutForm } from "@/components/sign-out-form";
 
 type AuthStatusProps = {
 	email?: string | null;
@@ -17,7 +17,7 @@ export function AuthStatus({ email }: AuthStatusProps) {
 			<p className="mt-1 break-words text-sm leading-5 text-[var(--foreground)]">
 				{email ?? "Usuario desconocido"}
 			</p>
-			<form action={signOutAction} className="mt-4">
+			<SignOutForm className="mt-4">
 				<ActionButton
 					type="submit"
 					pendingLabel="Cerrando…"
@@ -25,7 +25,7 @@ export function AuthStatus({ email }: AuthStatusProps) {
 				>
 					Cerrar sesión
 				</ActionButton>
-			</form>
+			</SignOutForm>
 		</div>
 	);
 }
