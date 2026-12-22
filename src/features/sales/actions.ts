@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/features/auth/session";
+import { getArchivedWorkError } from "@/features/quotations/archived-work";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";
 
@@ -44,6 +45,9 @@ export async function markSaleAsLostAction(
 	}
 
 	const supabase = await createSupabaseServerClient();
+
+	const archivedError = await getArchivedWorkError(supabase, { trabajoId });
+	if (archivedError) return { error: archivedError, success: null };
 
 	const { error } = await supabase
 		.from("trabajos")

@@ -50,6 +50,7 @@ export type QuotationDetail = {
 	created_at: string;
 	updated_at: string;
 	items: QuotationItem[];
+	isArchived: boolean;
 };
 
 export const getSuppliers = cache(async (query?: string) => {
@@ -205,9 +206,6 @@ export const getQuotationById = cache(async (id: string) => {
 	const linkedTrabajo = Array.isArray(quotation.trabajo)
 		? quotation.trabajo[0]
 		: quotation.trabajo;
-	if (linkedTrabajo?.status === "archived") {
-		throw new Error("La cotización pertenece a un trabajo archivado.");
-	}
 
 	const { data: items, error: itemsError } = await supabase
 		.from("quotation_items")
@@ -224,6 +222,7 @@ export const getQuotationById = cache(async (id: string) => {
 		...quotation,
 		...calculateQuotationTotals(quotationItems, Number(quotation.subtotal)),
 		items: quotationItems,
+		isArchived: linkedTrabajo?.status === "archived",
 	} as QuotationDetail;
 });
 

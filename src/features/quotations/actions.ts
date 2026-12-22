@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBusinessToday } from "@/lib/business-date";
 import { requireRole } from "@/features/auth/session";
+import { getArchivedWorkError } from "./archived-work";
 import { generateQuotationNumber } from "./quotation-number";
 import {
 	calculateQuotationTotals,
@@ -72,6 +73,11 @@ export async function deleteQuotationAction(
 	await requireRole(["admin", "administrative"]);
 	const supabase = await createSupabaseServerClient();
 
+	const archivedError = await getArchivedWorkError(supabase, {
+		quotationId: id,
+	});
+	if (archivedError) return { error: archivedError };
+
 	const { data: linkedSale, error: linkedSaleError } = await supabase
 		.from("trabajo_sale_stage")
 		.select("trabajo_id")
@@ -125,6 +131,12 @@ export async function confirmQuotationAction(
 	}
 
 	const supabase = await createSupabaseServerClient();
+
+	const archivedError = await getArchivedWorkError(supabase, {
+		quotationId,
+		trabajoId,
+	});
+	if (archivedError) return { error: archivedError };
 
 	// Obtener el total de la cotización
 	const { data: quotation, error: quotationFetchError } = await supabase
@@ -329,6 +341,9 @@ export async function createQuotationAction(
 
 	const supabase = await createSupabaseServerClient();
 
+	const archivedError = await getArchivedWorkError(supabase, { trabajoId });
+	if (archivedError) return { error: archivedError };
+
 	if (trabajoId) {
 		const { data: trabajo, error: trabajoError } = await supabase
 			.from("trabajos")
@@ -462,6 +477,12 @@ export async function updateQuotationAction(
 	const items = itemsResult.items;
 	const supabase = await createSupabaseServerClient();
 
+	const archivedError = await getArchivedWorkError(supabase, {
+		quotationId,
+		trabajoId,
+	});
+	if (archivedError) return { error: archivedError };
+
 	const claim = await claimQuotation(
 		supabase,
 		quotationId,
@@ -567,6 +588,12 @@ export async function saveDraftAction(data: {
 	}
 
 	const items = itemsResult.items;
+
+	const archivedError = await getArchivedWorkError(supabase, {
+		quotationId: data.quotationId,
+		trabajoId: data.trabajoId,
+	});
+	if (archivedError) return { success: false, error: archivedError };
 
 	let quotationNumber: string | null = null;
 	if (!data.quotationId) {
