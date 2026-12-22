@@ -8,6 +8,7 @@ import {
 	hasSignatureInk,
 	strokeLength,
 } from "@/features/documents/signature-ink";
+import { useVisitDraftValue } from "./visit-draft";
 
 type SignaturePadProps = {
 	name: string;
@@ -18,7 +19,9 @@ type Point = { x: number; y: number };
 
 export function SignaturePad({ name, defaultValue = "" }: SignaturePadProps) {
 	const [isOpen, setIsOpen] = useState(false);
-	const [signature, setSignature] = useState(defaultValue);
+	const [signature, setSignature] = useState(
+		useVisitDraftValue(name, defaultValue),
+	);
 	const openButtonRef = useRef<HTMLButtonElement>(null);
 
 	function open() {

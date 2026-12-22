@@ -10,6 +10,7 @@ import {
 	useUploadTracker,
 } from "./components/upload-tracker";
 import { VisitSubmitButton } from "./components/visit-submit-button";
+import { useVisitDraftAction } from "./components/visit-draft";
 import { GoogleMapsPicker } from "./components/google-maps-picker";
 import { ToggleGroup } from "./components/toggle-group";
 import { SurveySelect } from "./components/survey-select";
@@ -61,7 +62,7 @@ export function PanelesSolaresForm({
 	googleMapsApiKey = null,
 }: PanelesSolaresFormProps) {
 	const [state, formAction, isPending] = useActionState(
-		savePanelesSolaresAction,
+		useVisitDraftAction(savePanelesSolaresAction),
 		initialState,
 	);
 	const { pendingUploads, registerUpload } = useUploadTracker();
@@ -192,7 +193,7 @@ export function PanelesSolaresForm({
 			</UploadTrackerProvider>
 
 			{state.error ? (
-				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+				<p role="alert" className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
 					{state.error}
 				</p>
 			) : null}
