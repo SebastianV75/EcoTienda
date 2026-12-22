@@ -124,6 +124,9 @@ export function VentaForm({
 
 			{isZeroTotal ? (
 				<div className="space-y-2">
+					<p id="sale-zero-total-reason" className="text-sm text-amber-800">
+						{ZERO_SALE_QUOTATION_ERROR}
+					</p>
 					<button
 						type="submit"
 						disabled
@@ -132,9 +135,6 @@ export function VentaForm({
 					>
 						Confirmar venta
 					</button>
-					<p id="sale-zero-total-reason" className="text-sm text-amber-800">
-						{ZERO_SALE_QUOTATION_ERROR}
-					</p>
 				</div>
 			) : (
 				<ActionButton
