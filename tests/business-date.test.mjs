@@ -5,7 +5,7 @@ import { inflateSync } from "node:zlib";
 import { buildMonthGrid, parseMonthParam } from "../src/features/agenda/calendar-utils.ts";
 import { generateContractPdf } from "../src/features/documents/contract-pdf.ts";
 import { groupTechnicianVisits } from "../src/features/trabajos/technician-visits.ts";
-import { getBusinessToday } from "../src/lib/business-date.ts";
+import { getBusinessDayStart, getBusinessToday } from "../src/lib/business-date.ts";
 import { formatDisplayDate } from "../src/lib/date-utils.ts";
 
 // 31 de diciembre, 20:30 en Chihuahua: en UTC ya es 1 de enero.
@@ -14,6 +14,17 @@ const EVENING = new Date("2027-01-01T02:30:00Z");
 test("en la noche, hoy sigue siendo el día del negocio", () => {
 	assert.equal(getBusinessToday(EVENING), "2026-12-31");
 	assert.equal(getBusinessToday(new Date("2027-01-01T06:00:00Z")), "2027-01-01");
+});
+
+test("el día del negocio empieza a su medianoche, también con horarios anteriores", () => {
+	const start = (...args) => getBusinessDayStart(...args).toISOString();
+	assert.equal(start("2026-12-31"), "2026-12-31T06:00:00.000Z");
+	assert.equal(start("2026-12-31", 1), "2027-01-01T06:00:00.000Z");
+	assert.equal(start("2026-02-28", 1), "2026-03-01T06:00:00.000Z");
+	// Hasta 2022 Chihuahua estaba en UTC-7 y tenía horario de verano.
+	assert.equal(start("2022-01-15"), "2022-01-15T07:00:00.000Z");
+	assert.equal(start("2022-04-03"), "2022-04-03T07:00:00.000Z");
+	assert.equal(start("2022-04-03", 1), "2022-04-04T06:00:00.000Z");
 });
 
 test("el calendario marca el día y abre el mes del negocio", (t) => {

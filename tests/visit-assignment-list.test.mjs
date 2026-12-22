@@ -8,6 +8,7 @@ import ts from "typescript";
 const dataSource = readFileSync(new URL("../src/features/trabajos/data.ts", import.meta.url), "utf8")
 	.replace('import { cache } from "react";', 'const cache = (fn) => fn;')
 	.replace('import { createSupabaseServerClient } from "@/lib/supabase/server";', 'const createSupabaseServerClient = async () => globalThis.__visitListClient;')
+	.replace('"@/lib/business-date"', JSON.stringify(new URL("../src/lib/business-date.ts", import.meta.url).href))
 	.replaceAll('"@/types/trabajo"', JSON.stringify(new URL("../src/types/trabajo.ts", import.meta.url).href))
 	.replace('"./visit-contact"', JSON.stringify(new URL("../src/features/trabajos/visit-contact.ts", import.meta.url).href));
 const compiled = ts.transpileModule(dataSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -24,6 +25,8 @@ function mockClient(rows) {
 				select(selection) { query.selection = selection; return builder; },
 				eq(...args) { query.filters.push(["eq", ...args]); return builder; },
 				neq(...args) { query.filters.push(["neq", ...args]); return builder; },
+				gte(...args) { query.filters.push(["gte", ...args]); return builder; },
+				lt(...args) { query.filters.push(["lt", ...args]); return builder; },
 				in(...args) { query.filters.push(["in", ...args]); return builder; },
 				or(...args) { query.filters.push(["or", ...args]); return builder; },
 				order() { return builder; },
@@ -69,4 +72,18 @@ test("administrative list retains legacy name filtering", async () => {
 	assert.deepEqual(result.map(row => row.id), ["legacy"]);
 	assert.equal(client.calls.some(call => call.table === "workers"), true);
 	assert.deepEqual(client.calls.filter(call => call.table === "trabajo_agenda_stage").at(-1).filters, [["or", "assignee_worker_id.eq.tech-1,assignee_name.eq.Nombre repetido"]]);
+});
+
+test("the date filter covers whole business days, not UTC days", async () => {
+	const client = mockClient([]);
+	globalThis.__visitListClient = client;
+	await getTrabajosForList({ from: "2026-12-31", to: "2026-12-31" });
+	// 31 de diciembre completo en Chihuahua, incluida la noche (ya 1 de enero en UTC).
+	assert.deepEqual(
+		client.calls[0].filters.filter(([, column]) => column === "created_at"),
+		[
+			["gte", "created_at", "2026-12-31T06:00:00.000Z"],
+			["lt", "created_at", "2027-01-01T06:00:00.000Z"],
+		],
+	);
 });
