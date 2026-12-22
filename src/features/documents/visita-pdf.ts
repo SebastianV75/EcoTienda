@@ -14,6 +14,7 @@ import {
 import type { TrabajoDocumentRecord } from "@/features/trabajos/data";
 import { defaultCompanySettings } from "@/features/settings/defaults";
 import type { CompanySettings } from "@/types/quotation";
+import { BUSINESS_TIME_ZONE } from "@/lib/business-date";
 
 const PAGE_WIDTH = 612;
 const PAGE_HEIGHT = 792;
@@ -80,13 +81,14 @@ function textValue(value: unknown, fallback = "—") {
 function formatDate(value: string | null | undefined) {
 	if (!value) return "—";
 	const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
-		? new Date(`${value}T12:00:00`)
+		? new Date(`${value}T12:00:00Z`)
 		: new Date(value);
 	if (Number.isNaN(date.getTime())) return value;
 	return new Intl.DateTimeFormat("es-MX", {
 		day: "2-digit",
 		month: "2-digit",
 		year: "numeric",
+		timeZone: BUSINESS_TIME_ZONE,
 	}).format(date);
 }
 

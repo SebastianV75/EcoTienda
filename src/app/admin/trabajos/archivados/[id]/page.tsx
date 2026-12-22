@@ -9,6 +9,7 @@ import {
 	getTrabajoArchiveEvents,
 } from "@/features/trabajos/data";
 import { composeTrabajoDocumentDefaults } from "@/features/trabajos/defaults";
+import { BUSINESS_TIME_ZONE } from "@/lib/business-date";
 import { trabajoStageLabels } from "@/types/trabajo";
 
 function display(value: unknown) {
@@ -80,7 +81,7 @@ export default async function ArchivedTrabajoDetailPage({
 						{events.map((event) => (
 							<div key={event.id} className="rounded-xl bg-[var(--surface)] px-4 py-3 text-sm">
 								<p className="font-medium text-[var(--brand-deep)]">{event.action === "archived" ? "Archivado" : "Restaurado"}</p>
-								<p className="mt-1 text-[var(--muted)]">{new Date(event.created_at).toLocaleString("es-MX")}{event.reason ? ` · ${event.reason}` : ""}</p>
+								<p className="mt-1 text-[var(--muted)]">{new Date(event.created_at).toLocaleString("es-MX", { timeZone: BUSINESS_TIME_ZONE })}{event.reason ? ` · ${event.reason}` : ""}</p>
 							</div>
 						))}
 					</div>

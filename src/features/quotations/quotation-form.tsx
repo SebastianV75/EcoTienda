@@ -8,6 +8,7 @@ import {
 	type FormEvent,
 } from "react";
 import { useActionState } from "react";
+import { useRouter } from "next/navigation";
 
 import {
 	createQuotationAction,
@@ -19,13 +20,18 @@ import { QuotationHeader } from "@/features/quotations/quotation-header";
 import { QuotationTabs } from "@/features/quotations/quotation-tabs";
 import { QuotationTable } from "@/features/quotations/quotation-table";
 import { QuotationFooter } from "@/features/quotations/quotation-footer";
-import { createQuotationSaveQueue } from "@/features/quotations/quotation-save-queue";
+import { QuotationConflictNotice } from "@/features/quotations/quotation-conflict-notice";
+import {
+	createQuotationSaveQueue,
+	type QuotationSaveTarget,
+} from "@/features/quotations/quotation-save-queue";
 import type { QuotationItem } from "@/types/quotation";
 
 type EditQuotationFormProps = {
 	initialData?: {
 		quotation_number: string | null;
 		quotation_id?: string | null;
+		version?: string | null;
 		trabajo_id: string | null;
 		supplier_name: string;
 		project: string | null;
@@ -36,6 +42,8 @@ type EditQuotationFormProps = {
 		items: QuotationItem[];
 	};
 };
+
+type Conflict = { quotationId: string; version: string };
 
 const initialState: QuotationActionState = {
 	error: null,
@@ -67,18 +75,43 @@ export function EditQuotationForm({
 	},
 }: EditQuotationFormProps) {
 	const isEditing = !!initialData.quotation_number;
+	// El cliente solo se escribe si faltaba al abrir; guardar no debe bloquearlo.
+	const [lockedProject] = useState(initialData.project);
 
 	const [enqueueSave] = useState(() =>
-		createQuotationSaveQueue(initialData.quotation_id ?? null),
+		createQuotationSaveQueue({
+			quotationId: initialData.quotation_id ?? null,
+			version: initialData.version ?? null,
+		}),
 	);
+	const router = useRouter();
+	const formRef = useRef<HTMLFormElement>(null);
+	const [conflict, setConflict] = useState<Conflict | null>(null);
+	const conflictRef = useRef<Conflict | null>(null);
+	// Versión que la persona aceptó reemplazar; solo vale para un envío.
+	const overwriteVersionRef = useRef<string | null>(null);
+
+	function updateConflict(next: Conflict | null) {
+		conflictRef.current = next;
+		setConflict(next);
+	}
+
 	const [state, formAction, isPending] = useActionState(
 		(previousState: QuotationActionState, data: FormData) =>
-			enqueueSave(async (quotationId) => {
+			enqueueSave(async ({ quotationId, version }) => {
 				data.set("quotation_id", quotationId ?? "");
+				data.set("version", overwriteVersionRef.current ?? version ?? "");
+				overwriteVersionRef.current = null;
 				const result = await (isEditing
 					? updateQuotationAction(previousState, data)
 					: createQuotationAction(previousState, data));
-				if (result.error) hasChangesRef.current = true;
+				if (!result.success) hasChangesRef.current = true;
+				if (result.success) {
+					updateConflict(null);
+					setDraftError(null);
+				} else if (result.conflictVersion && quotationId) {
+					updateConflict({ quotationId, version: result.conflictVersion });
+				}
 				return result;
 			}),
 		initialState,
@@ -93,6 +126,7 @@ export function EditQuotationForm({
 	const [isSaving, setIsSaving] = useState(false);
 	const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 	const hasChangesRef = useRef(false);
+	const draftSavedRef = useRef(false);
 	const itemsRef = useRef(items);
 
 	// Estado controlado para todos los campos del formulario
@@ -126,14 +160,17 @@ export function EditQuotationForm({
 		}, 2000);
 	}
 
-	async function saveDraft(quotationId: string | null) {
-		if (!hasChangesRef.current) return;
+	async function saveDraft({ quotationId, version }: QuotationSaveTarget) {
+		// Con un conflicto pendiente solo se guarda cuando la persona elige.
+		if (!hasChangesRef.current || conflictRef.current) return;
 
 		setIsSaving(true);
 		try {
 			const currentFormData = formDataRef.current;
+			const currentItems = itemsRef.current;
 			const result = await saveDraftAction({
 				quotationId: quotationId ?? undefined,
+				version: version ?? undefined,
 				trabajoId: currentFormData.trabajo_id || undefined,
 				supplierName: currentFormData.supplier_name || undefined,
 				project: currentFormData.project || undefined,
@@ -141,11 +178,21 @@ export function EditQuotationForm({
 				termsAndConditions: currentFormData.terms_and_conditions || undefined,
 				orderDeadline: currentFormData.order_deadline || undefined,
 				expectedDelivery: currentFormData.expected_delivery || undefined,
-				items: itemsRef.current,
+				items: currentItems,
 			});
 
 			if (result.success) {
+				if (
+					formDataRef.current === currentFormData &&
+					itemsRef.current === currentItems
+				) {
+					hasChangesRef.current = false;
+				}
 				setLastSaved(new Date());
+				setDraftError(null);
+				draftSavedRef.current = true;
+			} else if (result.conflictVersion && quotationId) {
+				updateConflict({ quotationId, version: result.conflictVersion });
 				setDraftError(null);
 			} else {
 				setDraftError(result.error ?? "No se pudo guardar el borrador.");
@@ -173,6 +220,18 @@ export function EditQuotationForm({
 		});
 	}
 
+	function overwriteWithMine() {
+		if (!conflict || !formRef.current?.reportValidity()) return;
+		overwriteVersionRef.current = conflict.version;
+		formRef.current?.requestSubmit();
+	}
+
+	function discardMine() {
+		if (!conflict || !window.confirm("¿Descartar tus cambios sin guardar?")) return;
+		hasChangesRef.current = false;
+		window.location.assign(`/admin/quotations/${conflict.quotationId}/edit`);
+	}
+
 	function updateField(field: string, value: string) {
 		setFormData((prev) => ({ ...prev, [field]: value }));
 		hasChangesRef.current = true;
@@ -191,6 +250,33 @@ export function EditQuotationForm({
 		window.addEventListener("beforeunload", handleBeforeUnload);
 		return () => window.removeEventListener("beforeunload", handleBeforeUnload);
 	}, [enqueueSave]);
+
+	// `beforeunload` no cubre los enlaces internos, y con un conflicto el
+	// autoguardado está detenido.
+	useEffect(() => {
+		if (!conflict) return;
+		const confirmLeave = (event: MouseEvent) => {
+			const link = (event.target as Element).closest?.("a[href]");
+			if (!link || link.getAttribute("target") === "_blank") return;
+			if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+			if (!window.confirm("Tus últimos cambios no se han guardado. ¿Salir de todos modos?")) {
+				event.preventDefault();
+				event.stopPropagation();
+			} else {
+				hasChangesRef.current = false;
+			}
+		};
+		document.addEventListener("click", confirmLeave, true);
+		return () => document.removeEventListener("click", confirmLeave, true);
+	}, [conflict]);
+
+	// Al volver a esta página, el navegador no debe reabrir los datos previos. Se
+	// hace al salir: si la recarga falla, no se lleva lo que se está escribiendo.
+	useEffect(() => {
+		return () => {
+			if (draftSavedRef.current) router.refresh();
+		};
+	}, [router]);
 
 	useEffect(() => {
 		return () => {
@@ -256,7 +342,11 @@ export function EditQuotationForm({
 
 	return (
 		<>
-			<form onSubmit={handleSubmit} className="space-y-6">
+			<form
+				ref={formRef}
+				onSubmit={handleSubmit}
+				className={`space-y-6 ${conflict ? "pb-72" : ""}`}
+			>
 				<div className="flex items-center justify-between">
 					<div>
 						<p className="text-xs font-semibold uppercase tracking-[0.24em] text-[var(--brand-strong)]">
@@ -298,7 +388,7 @@ export function EditQuotationForm({
 					quotationNumber={initialData.quotation_number}
 					status={formData.status}
 					orderDeadline={formData.order_deadline}
-					project={initialData.project}
+					project={lockedProject}
 					isEditing={isEditing}
 					onFieldChange={updateField}
 				/>
@@ -404,13 +494,13 @@ export function EditQuotationForm({
 					value={formData.expected_delivery}
 				/>
 
-				{state.error ? (
+				{state.error && !state.conflictVersion ? (
 					<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
 						{state.error}
 					</p>
 				) : null}
 
-				{state.success && !isPending ? (
+				{state.success && !isPending && !conflict ? (
 					<p
 						role="status"
 						className="rounded-[18px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
@@ -419,6 +509,17 @@ export function EditQuotationForm({
 							? "Los cambios se guardaron correctamente."
 							: "La cotización se creó correctamente."}
 					</p>
+				) : null}
+
+				{conflict ? (
+					<QuotationConflictNotice
+						// Otro cambio posterior se anuncia de nuevo.
+						key={conflict.version}
+						quotationId={conflict.quotationId}
+						disabled={isPending}
+						onOverwrite={overwriteWithMine}
+						onDiscard={discardMine}
+					/>
 				) : null}
 
 				<div className="flex justify-end">

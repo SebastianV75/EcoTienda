@@ -1,13 +1,7 @@
+import { getBusinessToday } from "@/lib/business-date";
+
 export function getCfeApplicationDate(now = new Date()): string {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone: "America/Chihuahua",
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).formatToParts(now);
-	const part = (type: Intl.DateTimeFormatPartTypes) =>
-		parts.find((value) => value.type === type)?.value;
-	return `${part("year")}-${part("month")}-${part("day")}`;
+	return getBusinessToday(now);
 }
 
 export function isValidCfeDate(value: unknown): value is string {

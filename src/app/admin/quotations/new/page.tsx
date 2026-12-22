@@ -5,6 +5,7 @@ import { EditQuotationForm as QuotationForm } from "@/features/quotations/quotat
 import { getQuotationByTrabajoId } from "@/features/quotations/data";
 import { requireRole } from "@/features/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getBusinessToday } from "@/lib/business-date";
 
 export default async function NewQuotationPage({
 	searchParams,
@@ -45,8 +46,7 @@ export default async function NewQuotationPage({
 			!linkedQuotation);
 
 	// Establecer fecha actual como valor por defecto
-	const today = new Date();
-	const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+	const todayString = getBusinessToday();
 
 	return (
 		<AppShell

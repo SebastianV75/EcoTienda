@@ -32,6 +32,8 @@ import { DocumentInfoForm } from "@/features/trabajos/document-info-form";
 import { ContractSigningControls } from "@/features/documents/contract-signing-controls";
 
 import { DropdownSelect } from "@/features/trabajos/components/dropdown-select";
+import { BUSINESS_TIME_ZONE } from "@/lib/business-date";
+import { formatDisplayDate } from "@/lib/date-utils";
 const clientDownloadGroups = [
 	{
 		key: "inversores",
@@ -94,20 +96,10 @@ const clientDownloadGroups = [
 	},
 ] as const;
 
-function formatDate(dateString: string | null | undefined) {
-	if (!dateString) return "—";
-	// Date-only values represent a calendar day, not UTC midnight.
-	const date = /^\d{4}-\d{2}-\d{2}$/.test(dateString)
-		? new Date(`${dateString}T12:00:00`)
-		: new Date(dateString);
-	return date.toLocaleDateString("es-MX", {
-		day: "2-digit",
-		month: "2-digit",
-		year: "numeric",
-	});
-}
-
-function formatDateTime(dateString: string | null | undefined) {
+function formatDateTime(
+	dateString: string | null | undefined,
+	timeZone = BUSINESS_TIME_ZONE,
+) {
 	if (!dateString) return "—";
 	return new Date(dateString).toLocaleString("es-MX", {
 		day: "2-digit",
@@ -115,6 +107,7 @@ function formatDateTime(dateString: string | null | undefined) {
 		year: "numeric",
 		hour: "2-digit",
 		minute: "2-digit",
+		timeZone,
 	});
 }
 
@@ -315,7 +308,8 @@ export default async function TrabajoDetailPage({
 										Cita programada
 									</p>
 									<p className="text-sm font-medium text-[var(--foreground)]">
-										{formatDateTime(trabajo.agenda.appointment_at)}
+										{/* La agenda guarda la hora local como si fuera UTC. */}
+										{formatDateTime(trabajo.agenda.appointment_at, "UTC")}
 									</p>
 								</div>
 								<div className="space-y-1.5">
@@ -432,7 +426,7 @@ export default async function TrabajoDetailPage({
 										Fecha de ejecución
 									</p>
 									<p className="text-sm font-medium text-[var(--foreground)]">
-										{formatDate(trabajo.visita.execution_date)}
+										{formatDisplayDate(trabajo.visita.execution_date)}
 									</p>
 								</div>
 								<div className="space-y-1.5">
@@ -716,7 +710,7 @@ export default async function TrabajoDetailPage({
 											Fecha de confirmación
 										</p>
 										<p className="text-sm font-medium text-[var(--foreground)]">
-											{formatDate(trabajo.venta.confirmed_on)}
+											{formatDisplayDate(trabajo.venta.confirmed_on)}
 										</p>
 									</div>
 									<div className="space-y-1.5">

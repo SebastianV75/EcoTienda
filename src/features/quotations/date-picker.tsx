@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 
+import { getBusinessToday } from "@/lib/business-date";
+
 type DatePickerProps = {
 	id: string;
 	name: string;
@@ -62,12 +64,8 @@ export function DatePicker({
 	const [isOpen, setIsOpen] = useState(false);
 	const [selectedDate, setSelectedDate] = useState<string>(value ?? "");
 	const [currentMonth, setCurrentMonth] = useState(() => {
-		if (value) {
-			const date = new Date(value + "T00:00:00");
-			return { year: date.getFullYear(), month: date.getMonth() };
-		}
-		const now = new Date();
-		return { year: now.getFullYear(), month: now.getMonth() };
+		const date = new Date((value || getBusinessToday()) + "T00:00:00");
+		return { year: date.getFullYear(), month: date.getMonth() };
 	});
 	const containerRef = useRef<HTMLDivElement>(null);
 
@@ -124,8 +122,8 @@ export function DatePicker({
 	}
 
 	function handleToday() {
-		const today = new Date();
-		const newDate = formatDate(today);
+		const newDate = getBusinessToday();
+		const today = new Date(newDate + "T00:00:00");
 		setSelectedDate(newDate);
 		setCurrentMonth({ year: today.getFullYear(), month: today.getMonth() });
 		setIsOpen(false);
@@ -151,7 +149,7 @@ export function DatePicker({
 			new Date(currentMonth.year, currentMonth.month, day),
 		);
 		const isSelected = selectedDate === dateString;
-		const isToday = dateString === formatDate(new Date());
+		const isToday = dateString === getBusinessToday();
 
 		days.push(
 			<button
