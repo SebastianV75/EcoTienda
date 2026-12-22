@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { VisitDraft } from "@/features/trabajos/components/visit-draft";
 import { loadAuthorizedVisitWork } from "@/features/trabajos/visit-access";
 import { VisitaAmpliarForm } from "@/features/trabajos/visita-ampliar-form";
 
@@ -42,10 +43,12 @@ export default async function VisitaAmpliarPage({
 				</section>
 
 				<section className="rounded-[24px] border border-[var(--border-soft)] bg-white p-5 shadow-sm sm:p-6">
-					<VisitaAmpliarForm
-						trabajoId={trabajoId}
-						googleMapsApiKey={googleMapsApiKey}
-					/>
+					<VisitDraft userId={user.id} trabajoId={trabajoId} form="visita-ampliar">
+						<VisitaAmpliarForm
+							trabajoId={trabajoId}
+							googleMapsApiKey={googleMapsApiKey}
+						/>
+					</VisitDraft>
 				</section>
 			</div>
 		</AppShell>

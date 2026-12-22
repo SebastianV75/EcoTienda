@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useVisitDraftValue } from "./visit-draft";
 type DateTimePickerProps = {
 	name: string;
 	defaultDate?: string;
@@ -11,7 +12,9 @@ export function DateTimePicker({
 	name,
 	defaultDate = "",
 }: DateTimePickerProps) {
-	const [date, setDate] = useState(defaultDate);
+	const [date, setDate] = useState(
+		useVisitDraftValue(`${name}_date`, defaultDate),
+	);
 
 	return (
 		<div className="space-y-2">
