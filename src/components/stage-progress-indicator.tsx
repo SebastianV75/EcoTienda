@@ -34,8 +34,8 @@ export function StageProgressIndicator({
 								isCompleted
 									? "bg-emerald-700 text-white"
 									: isCurrent
-										? "bg-blue-500 text-white ring-2 ring-blue-200"
-										: "bg-gray-200 text-gray-400"
+										? "bg-blue-700 text-white ring-2 ring-blue-200"
+										: "bg-gray-200 text-gray-600"
 							}`}
 						>
 							{isCompleted ? (
