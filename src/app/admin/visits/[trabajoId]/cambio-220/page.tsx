@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { VisitDraft } from "@/features/trabajos/components/visit-draft";
 import { loadAuthorizedVisitWork } from "@/features/trabajos/visit-access";
 import { Cambio220Form } from "@/features/trabajos/cambio-220-form";
 
@@ -42,7 +43,9 @@ export default async function Cambio220Page({
 				</section>
 
 				<section className="rounded-[24px] border border-[var(--border-soft)] bg-white p-5 shadow-sm sm:p-6">
-					<Cambio220Form trabajoId={trabajoId} />
+					<VisitDraft userId={user.id} trabajoId={trabajoId} form="cambio-220">
+						<Cambio220Form trabajoId={trabajoId} />
+					</VisitDraft>
 				</section>
 			</div>
 		</AppShell>

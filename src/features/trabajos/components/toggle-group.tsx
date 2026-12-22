@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useVisitDraftValue } from "./visit-draft";
 type ToggleGroupProps = {
 	name: string;
 	options: string[];
@@ -9,7 +10,7 @@ type ToggleGroupProps = {
 };
 
 export function ToggleGroup({ name, options, defaultValue = "" }: ToggleGroupProps) {
-	const [selected, setSelected] = useState(defaultValue);
+	const [selected, setSelected] = useState(useVisitDraftValue(name, defaultValue));
 
 	return (
 		<div className="space-y-2">
