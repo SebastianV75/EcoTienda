@@ -42,6 +42,7 @@ export type QuotationDetail = {
 	total: number;
 	status: string;
 	created_at: string;
+	updated_at: string;
 	items: QuotationItem[];
 };
 

@@ -8,7 +8,7 @@ function fakeBackend() {
 	let created = 0;
 	return {
 		calls,
-		save: async (id) => {
+		save: async ({ quotationId: id }) => {
 			calls.push(id);
 			await new Promise((resolve) => setTimeout(resolve, 5));
 			return { quotationId: id ?? `quotation-${++created}` };
@@ -17,7 +17,7 @@ function fakeBackend() {
 }
 
 test("guardar mientras el autoguardado crea la cotización no la duplica", async () => {
-	const enqueue = createQuotationSaveQueue(null);
+	const enqueue = createQuotationSaveQueue({ quotationId: null, version: null });
 	const { calls, save } = fakeBackend();
 
 	const results = await Promise.all([enqueue(save), enqueue(save), enqueue(save)]);
@@ -27,7 +27,7 @@ test("guardar mientras el autoguardado crea la cotización no la duplica", async
 });
 
 test("un guardado fallido no bloquea la cola ni pierde el id", async () => {
-	const enqueue = createQuotationSaveQueue("quotation-7");
+	const enqueue = createQuotationSaveQueue({ quotationId: "quotation-7", version: "v1" });
 	const { calls, save } = fakeBackend();
 
 	await assert.rejects(enqueue(async () => {
@@ -37,4 +37,18 @@ test("un guardado fallido no bloquea la cola ni pierde el id", async () => {
 	await enqueue(save);
 
 	assert.deepEqual(calls, ["quotation-7"]);
+});
+
+test("cada guardado recibe la versión que dejó el anterior, también si falló", async () => {
+	const enqueue = createQuotationSaveQueue({ quotationId: "q1", version: "v1" });
+	const seen = [];
+	const saveAs = (result) => async ({ version }) => {
+		seen.push(version);
+		return result;
+	};
+	await enqueue(saveAs({ quotationId: "q1", version: "v2" }));
+	await enqueue(saveAs({ version: "v3" }));
+	await enqueue(saveAs({ quotationId: "q1" }));
+	await enqueue(saveAs(undefined));
+	assert.deepEqual(seen, ["v1", "v2", "v3", "v3"]);
 });

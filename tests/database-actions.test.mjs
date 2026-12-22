@@ -21,8 +21,9 @@ async function loadActions(path, stubs) {
 
 const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
-const { confirmQuotationAction, createQuotationAction, deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
+const { confirmQuotationAction, createQuotationAction, deleteQuotationAction, saveDraftAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
 	['import { generateQuotationNumber } from "./quotation-number";', "const generateQuotationNumber = async () => 'EcoCotizacion-009';"],
+	['"./quotation-version"', moduleUrl("../src/features/quotations/quotation-version.ts")],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 ]);
 const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/actions.ts", [
@@ -106,6 +107,7 @@ test("eliminar un trabajo informa error si no se borró ninguna fila", async () 
 function quotationForm(items) {
 	const form = new FormData();
 	form.set("quotation_id", "q1");
+	form.set("version", "v1");
 	form.set("supplier_name", "Proveedor");
 	form.set("project", "Cliente");
 	form.set("status", "sent");
@@ -113,13 +115,39 @@ function quotationForm(items) {
 	return form;
 }
 
-/** Solo expone `rpc`: cualquier escritura directa a una tabla hace fallar la prueba. */
-function setRpcClient(response) {
+/**
+ * Una cotización en memoria con su versión, que cambia en cada escritura. Los
+ * datos y productos solo se pueden guardar con `rpc`.
+ */
+function setRpcClient(response, { exists = true } = {}) {
 	const calls = [];
+	let version = 1;
+	calls.version = () => `v${version}`;
 	globalThis.__deleteTestClient = {
-		from: (table) => assert.fail(`Acceso directo a ${table}`),
+		from(table) {
+			assert.equal(table, "quotations", `Acceso directo a ${table}`);
+			const filters = {};
+			let isUpdate = false;
+			const query = {
+				select: () => query,
+				eq: (column, value) => ((filters[column] = value), query),
+				update(values) {
+					assert.deepEqual(Object.keys(values), ["pdf_url"]);
+					isUpdate = true;
+					return query;
+				},
+				maybeSingle: async () => {
+					const matches =
+						exists && (!filters.updated_at || filters.updated_at === `v${version}`);
+					if (matches && isUpdate) version++;
+					return { data: matches ? { updated_at: `v${version}` } : null, error: null };
+				},
+			};
+			return query;
+		},
 		rpc: async (name, params) => {
 			calls.push({ name, params });
+			if (!response.error) version++;
 			return response;
 		},
 	};
@@ -134,6 +162,7 @@ test("editar una cotización guarda datos y productos en una sola llamada atómi
 		error: null,
 		success: true,
 		quotationId: "q1",
+		version: calls.version(),
 	});
 	assert.equal(calls.length, 1);
 	assert.equal(calls[0].name, "save_quotation_draft");
@@ -178,6 +207,7 @@ test("crear una cotización guarda datos y productos en una sola llamada atómic
 		error: null,
 		success: true,
 		quotationId: "q9",
+		version: calls.version(),
 	});
 	assert.equal(calls.length, 1);
 	assert.equal(calls[0].name, "save_quotation_draft");
@@ -200,6 +230,60 @@ test("al crear, cada fallo de la base se explica sin afirmar de más", async () 
 		assert.match(result.error, expected);
 		assert.equal(result.success, undefined);
 	}
+});
+
+const draft = (version) => ({
+	quotationId: "q1",
+	version,
+	supplierName: "Proveedor",
+	project: "Cliente",
+	items: [panel],
+});
+
+test("si dos personas abren la misma cotización, la segunda no pisa a la primera", async () => {
+	const calls = setRpcClient({ data: "q1", error: null });
+	const first = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.equal(first.success, true);
+
+	const second = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.equal(second.success, undefined);
+	assert.equal(second.conflictVersion, first.version);
+	assert.match(second.error, /cambió/, "una pestaña abierta antes de esta versión también debe avisar");
+	assert.equal(calls.length, 1, "el segundo guardado no debe escribir");
+
+	const autosave = await saveDraftAction(draft("v1"));
+	assert.equal(autosave.success, false);
+	assert.equal(autosave.conflictVersion, first.version);
+	assert.equal(calls.length, 1, "el autoguardado tampoco debe escribir");
+
+	const accepted = await saveDraftAction(draft(second.conflictVersion));
+	assert.equal(accepted.success, true, "reemplazar es posible si la persona lo elige");
+});
+
+test("dos guardados simultáneos con la misma versión: solo uno escribe", async () => {
+	const calls = setRpcClient({ data: "q1", error: null });
+	const results = await Promise.all([saveDraftAction(draft("v1")), saveDraftAction(draft("v1"))]);
+	assert.equal(results.filter((result) => result.success).length, 1);
+	assert.equal(calls.length, 1);
+});
+
+test("sin versión conocida no se guarda a ciegas", async () => {
+	const calls = setRpcClient({ data: "q1", error: null });
+	assert.equal((await saveDraftAction(draft(undefined))).conflictVersion, "v1");
+	assert.equal(calls.length, 0);
+});
+
+test("si la base rechaza el guardado, se puede reintentar sin falso conflicto", async () => {
+	const calls = setRpcClient({ data: null, error: { code: "22023" } });
+	const failed = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.equal(failed.version, calls.version());
+});
+
+test("editar una cotización borrada lo dice y no escribe", async () => {
+	const calls = setRpcClient({ data: "q1", error: null }, { exists: false });
+	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
+	assert.match(result.error, /ya no existe/);
+	assert.equal(calls.length, 0);
 });
 
 test("una venta confirmada en la noche queda con el día del negocio", async (t) => {
