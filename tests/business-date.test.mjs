@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inflateSync } from "node:zlib";
 
 import { buildMonthGrid, parseMonthParam } from "../src/features/agenda/calendar-utils.ts";
+import { generateContractPdf } from "../src/features/documents/contract-pdf.ts";
 import { groupTechnicianVisits } from "../src/features/trabajos/technician-visits.ts";
 import { getBusinessToday } from "../src/lib/business-date.ts";
 import { formatDisplayDate } from "../src/lib/date-utils.ts";
@@ -59,3 +61,37 @@ test("las visitas del técnico separan atrasadas, hoy y las que ya avanzaron", (
 		done: ["ayer realizada"],
 	});
 });
+
+test("el contrato firmado de noche lleva el día del negocio", async () => {
+	const signaturePng = Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+		"base64",
+	);
+	const pdf = Buffer.from(
+		await generateContractPdf({
+			clientName: "Ana Pérez",
+			agreedAmount: 1000,
+			confirmedOn: "2026-12-30",
+			signaturePng,
+			signedAt: EVENING.toISOString(),
+		}),
+	);
+	const signedLine = pdfTextLines(pdf).find((line) => line.startsWith("Firma electrónica:"));
+	assert.match(signedLine, /31.*diciembre.*2026/i);
+});
+
+/** Texto que pdf-lib escribe en hexadecimal dentro de los flujos comprimidos. */
+function pdfTextLines(pdf) {
+	const lines = [];
+	for (const match of pdf.toString("latin1").matchAll(/stream\r?\n/g)) {
+		const start = match.index + match[0].length;
+		let content;
+		try {
+			content = inflateSync(pdf.subarray(start, pdf.indexOf("endstream", start))).toString("latin1");
+		} catch {
+			continue;
+		}
+		for (const [, hex] of content.matchAll(/<([0-9A-F]+)> Tj/g)) lines.push(Buffer.from(hex, "hex").toString("latin1"));
+	}
+	return lines;
+}
