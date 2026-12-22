@@ -9,12 +9,13 @@ const dataSource = readFileSync(new URL("../src/features/trabajos/data.ts", impo
 	.replace('import { cache } from "react";', 'const cache = (fn) => fn;')
 	.replace('import { createSupabaseServerClient } from "@/lib/supabase/server";', 'const createSupabaseServerClient = async () => globalThis.__visitListClient;')
 	.replace('"@/lib/business-date"', JSON.stringify(new URL("../src/lib/business-date.ts", import.meta.url).href))
+	.replace('"@/lib/pagination"', JSON.stringify(new URL("../src/lib/pagination.ts", import.meta.url).href))
 	.replaceAll('"@/types/trabajo"', JSON.stringify(new URL("../src/types/trabajo.ts", import.meta.url).href))
 	.replace('"./visit-contact"', JSON.stringify(new URL("../src/features/trabajos/visit-contact.ts", import.meta.url).href));
 const compiled = ts.transpileModule(dataSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { getTrabajosForList } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+const { getTrabajosForList, getTrabajosPage } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 
-function mockClient(rows) {
+function mockClient(rows, respond) {
 	const calls = [];
 	return {
 		calls,
@@ -30,8 +31,9 @@ function mockClient(rows) {
 				in(...args) { query.filters.push(["in", ...args]); return builder; },
 				or(...args) { query.filters.push(["or", ...args]); return builder; },
 				order() { return builder; },
+				range(...args) { query.range = args; return builder; },
 				maybeSingle() { return Promise.resolve({ data: { full_name: "Nombre repetido" }, error: null }); },
-				then(resolve) { return Promise.resolve({ data: table === "trabajos" ? rows : rows.map(row => ({ trabajo_id: row.id })), error: null }).then(resolve); },
+				then(resolve) { if (respond && table === "trabajos") return Promise.resolve(respond(query)).then(resolve); return Promise.resolve({ data: table === "trabajos" ? rows : rows.map(row => ({ trabajo_id: row.id })), error: null }).then(resolve); },
 			};
 			return builder;
 		},
@@ -86,4 +88,29 @@ test("the date filter covers whole business days, not UTC days", async () => {
 			["lt", "created_at", "2027-01-01T06:00:00.000Z"],
 		],
 	);
+});
+
+test("the admin list asks for one page and keeps the full total", async () => {
+	const client = mockClient([], () => ({ data: [fixture("a", null)], error: null, count: 405 }));
+	globalThis.__visitListClient = client;
+	const result = await getTrabajosPage({}, 2);
+	assert.deepEqual(client.calls[0].range, [24, 47]);
+	assert.equal(result.total, 405);
+	assert.equal(result.page, 2);
+});
+
+test("a page past the end falls back to the first one", async () => {
+	const client = mockClient([], ({ range }) => range[0] > 0
+		? { data: null, error: { code: "PGRST103" }, count: null }
+		: { data: [fixture("a", null)], error: null, count: 1 });
+	globalThis.__visitListClient = client;
+	const result = await getTrabajosPage({}, 99);
+	assert.deepEqual([result.page, result.total, result.items.length], [1, 1, 1]);
+});
+
+test("the technician list is not paginated", async () => {
+	const client = mockClient([fixture("own", "tech-1")]);
+	globalThis.__visitListClient = client;
+	await getTrabajosForList({ assignee_worker_id: "tech-1" }, { strictAssignee: true });
+	assert.equal(client.calls.some(call => call.range), false);
 });

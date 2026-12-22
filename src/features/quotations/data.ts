@@ -1,7 +1,13 @@
 import { cache } from "react";
 
+import {
+	getPageRange,
+	isPageOutOfRange,
+	type ListPage,
+} from "@/lib/pagination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { calculateQuotationTotals } from "./quotation-items";
+import { quotationStatusOrder, type QuotationStatus } from "./quotation-status";
 import type { Supplier } from "@/types/quotation";
 
 export type QuotationListItem = {
@@ -86,51 +92,102 @@ export const getSupplierById = cache(async (id: string) => {
 	return data as Supplier;
 });
 
-export const getQuotations = cache(async (query?: string) => {
-	const supabase = await createSupabaseServerClient();
+type QuotationClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
-	// `quotations` es la fuente canónica. Incluimos tanto cotizaciones
-	// vinculadas como independientes para no ocultar históricos aceptados.
+// `quotations` es la fuente canónica. Incluimos tanto cotizaciones vinculadas
+// como independientes para no ocultar históricos aceptados; solo se excluyen
+// las de trabajos archivados.
+function selectVisibleQuotations(
+	supabase: QuotationClient,
+	query: string,
+	options: { head?: boolean } = {},
+) {
 	let request = supabase
 		.from("quotations")
 		.select(
-			"id, quotation_number, trabajo_id, supplier_name, project, subtotal, total, status, created_at, trabajo:trabajos(current_stage, status), items:quotation_items(amount)",
+			"id, quotation_number, trabajo_id, supplier_name, project, subtotal, total, status, created_at, trabajo:trabajos(current_stage), items:quotation_items(amount)",
+			{ count: "exact", head: options.head },
 		)
-		.order("created_at", { ascending: false });
+		.neq("trabajo.status", "archived")
+		.or("trabajo_id.is.null,trabajo.not.is.null");
 
 	if (query) {
-		const normalized = query.trim();
-		if (normalized) {
-			request = request.or(
-				`quotation_number.ilike.%${normalized}%,supplier_name.ilike.%${normalized}%,project.ilike.%${normalized}%`,
-			);
-		}
+		request = request.or(
+			`quotation_number.ilike.%${query}%,supplier_name.ilike.%${query}%,project.ilike.%${query}%`,
+		);
 	}
 
-	const { data, error } = await request;
+	return request;
+}
+
+async function loadQuotations(
+	supabase: QuotationClient,
+	query: string,
+	page: number,
+): Promise<{ items: QuotationListItem[]; total: number }> {
+	const { data, error, count } = await selectVisibleQuotations(supabase, query)
+		.order("created_at", { ascending: false })
+		// Desempate: sin él, un registro podría repetirse o faltar entre páginas.
+		.order("id")
+		.range(...getPageRange(page));
+
+	if (isPageOutOfRange(error)) {
+		return { items: [], total: 0 };
+	}
 
 	if (error) {
 		throw new Error("No se pudieron cargar las cotizaciones.");
 	}
 
-	return (data ?? []).flatMap(({ trabajo, items, ...quotation }) => {
+	const items = (data ?? []).map(({ trabajo, items, ...quotation }) => {
 		const linkedTrabajo = Array.isArray(trabajo) ? trabajo[0] : trabajo;
-		if (linkedTrabajo?.status === "archived") {
-			return [];
-		}
-
-		return [
-			{
-				...quotation,
-				current_stage: linkedTrabajo?.current_stage ?? null,
-				...calculateQuotationTotals(
-					(items ?? []).map((item) => ({ amount: Number(item.amount) })),
-					Number(quotation.subtotal),
-				),
-			} as QuotationListItem,
-		];
+		return {
+			...quotation,
+			current_stage: linkedTrabajo?.current_stage ?? null,
+			...calculateQuotationTotals(
+				(items ?? []).map((item) => ({ amount: Number(item.amount) })),
+				Number(quotation.subtotal),
+			),
+		} as QuotationListItem;
 	});
-});
+
+	return { items, total: count ?? items.length };
+}
+
+/** Una página de la lista; si la página pedida ya no existe, devuelve la primera. */
+export const getQuotationsPage = cache(
+	async (query: string, page: number): Promise<ListPage<QuotationListItem>> => {
+		const supabase = await createSupabaseServerClient();
+		const search = query.trim();
+		const result = await loadQuotations(supabase, search, page);
+		return page > 1 && result.items.length === 0
+			? { ...(await loadQuotations(supabase, search, 1)), page: 1 }
+			: { ...result, page };
+	},
+);
+
+/** Cuenta en la base todas las cotizaciones de la búsqueda, no solo las de la página. */
+export const getQuotationStatusCounts = cache(
+	async (query: string): Promise<Record<QuotationStatus, number>> => {
+		const supabase = await createSupabaseServerClient();
+		const counts = await Promise.all(
+			quotationStatusOrder.map(async (status) => {
+				const { count, error } = await selectVisibleQuotations(
+					supabase,
+					query.trim(),
+					{ head: true },
+				).eq("status", status);
+
+				if (error) {
+					throw new Error("No se pudieron contar las cotizaciones.");
+				}
+
+				return [status, count ?? 0] as const;
+			}),
+		);
+		return Object.fromEntries(counts) as Record<QuotationStatus, number>;
+	},
+);
 
 export const getQuotationById = cache(async (id: string) => {
 	const supabase = await createSupabaseServerClient();

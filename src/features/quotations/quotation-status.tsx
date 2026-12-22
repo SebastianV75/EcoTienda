@@ -84,21 +84,9 @@ export function QuotationStatusBadge({
 	);
 }
 
-export function getQuotationStatusSummary(quotations: Array<{ status: string }>) {
-	const counts = quotationStatusOrder.reduce(
-		(acc, status) => ({
-			...acc,
-			[status]: 0,
-		}),
-		{} as Record<QuotationStatus, number>,
-	);
-
-	for (const quotation of quotations) {
-		if (quotation.status in counts) {
-			counts[quotation.status as QuotationStatus] += 1;
-		}
-	}
-
+export function getQuotationStatusSummary(
+	counts: Record<QuotationStatus, number>,
+) {
 	return quotationStatusOrder.map((status) => ({
 		status,
 		label: quotationStatusMeta[status].label,

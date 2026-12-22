@@ -2,24 +2,30 @@ import Link from "next/link";
 
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
+import { Pagination } from "@/components/ui/pagination";
 import { QuotationCard } from "@/features/quotations/quotation-card";
 import {
-	getQuotations,
+	getQuotationsPage,
+	getQuotationStatusCounts,
 	type QuotationListItem,
 } from "@/features/quotations/data";
 import { getQuotationStatusSummary } from "@/features/quotations/quotation-status";
 import { requireRole } from "@/features/auth/session";
+import { parsePage } from "@/lib/pagination";
 
 export default async function QuotationsPage({
 	searchParams,
 }: {
-	searchParams?: Promise<{ q?: string }>;
+	searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
 	const user = await requireRole(["admin", "administrative"]);
 	const params = searchParams ? await searchParams : undefined;
-	const query = params?.q ?? "";
-	const quotations = await getQuotations(query);
-	const statusSummary = getQuotationStatusSummary(quotations);
+	const query = (Array.isArray(params?.q) ? params.q[0] : params?.q) ?? "";
+	const [{ items: quotations, total, page }, statusCounts] = await Promise.all([
+		getQuotationsPage(query, parsePage(params?.page)),
+		getQuotationStatusCounts(query),
+	]);
+	const statusSummary = getQuotationStatusSummary(statusCounts);
 
 	return (
 		<AppShell
@@ -39,7 +45,7 @@ export default async function QuotationsPage({
 							<div className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--muted)]">
 								<span>
 									<strong className="font-semibold text-[var(--brand-deep)]">
-										{quotations.length}
+										{total}
 									</strong>{" "}
 									en el registro
 								</span>
@@ -105,11 +111,20 @@ export default async function QuotationsPage({
 				</section>
 
 				{quotations.length > 0 ? (
-					<section className="grid gap-4 lg:grid-cols-2">
-						{quotations.map((quotation: QuotationListItem) => (
-							<QuotationCard key={quotation.id} quotation={quotation} />
-						))}
-					</section>
+					<>
+						<section className="grid gap-4 lg:grid-cols-2">
+							{quotations.map((quotation: QuotationListItem) => (
+								<QuotationCard key={quotation.id} quotation={quotation} />
+							))}
+						</section>
+						<Pagination
+							label="Páginas de cotizaciones"
+							pathname="/admin/quotations"
+							params={{ q: query }}
+							page={page}
+							total={total}
+						/>
+					</>
 				) : (
 					<EmptyState
 						eyebrow="Sin resultados"

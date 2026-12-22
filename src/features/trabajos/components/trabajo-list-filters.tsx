@@ -31,6 +31,8 @@ function buildFilterParams(
 	update: Partial<TrabajoListFilters>,
 ): URLSearchParams {
 	const next = new URLSearchParams(current);
+	// Otro filtro es otra lista: se empieza por la primera página.
+	next.delete("page");
 
 	for (const [key, value] of Object.entries(update)) {
 		if (value) {
