@@ -23,7 +23,7 @@ function fakeStorage(initial = {}) {
 	};
 }
 
-test("al recargar se recupera lo capturado, fotos y firma incluidas", () => {
+test("el borrador guarda y lee lo capturado, fotos y firma incluidas, sin campos internos", () => {
 	const storage = fakeStorage();
 	const form = new FormData();
 	form.set("trabajo_id", "t1");
@@ -69,11 +69,12 @@ test("los borradores caducados o dañados se ignoran y se borran", () => {
 	writeVisitDraft(storage, fresh, { notes: "y" }, now - 6 * DAY);
 	assert.equal(readVisitDraft(storage, old, now), null);
 	assert.equal(readVisitDraft(storage, broken, now), null);
+	assert.equal(readVisitDraft(storage, fresh, now - 30 * DAY), null, "fecha futura");
 	purgeVisitDrafts(storage, now);
 	assert.deepEqual([storage.key(0), storage.key(1), storage.length].sort(), [2, "ajeno", fresh].sort());
 });
 
-test("el borrador solo se da por guardado si la acción llegó a guardar", () => {
+test("solo un redirect fuera del acceso cuenta como visita guardada", () => {
 	const redirectTo = (url) => ({ digest: `NEXT_REDIRECT;push;${url};307;` });
 	assert.equal(classifyVisitActionError(redirectTo("/admin/visits/t1")), "saved");
 	assert.equal(classifyVisitActionError(redirectTo("/admin/quotations/q1/edit")), "saved");

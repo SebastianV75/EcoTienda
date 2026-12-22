@@ -12,6 +12,7 @@ const PREFIX = "ecotienda:visit-draft:";
 
 /** Contienen datos del cliente: no se quedan en el equipo indefinidamente. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const CLOCK_MARGIN_MS = 60 * 60 * 1000;
 
 /** El usuario va en la clave para no mostrar el borrador de otra persona. */
 export function visitDraftKey(userId: string, form: string, trabajoId: string) {
@@ -38,6 +39,8 @@ function parseDraft(raw: string | null, now: number): VisitDraft | null {
 		if (
 			typeof draft?.savedAt !== "number" ||
 			now - draft.savedAt > MAX_AGE_MS ||
+			// Un reloj adelantado al guardar no debe alargar la caducidad.
+			draft.savedAt - now > CLOCK_MARGIN_MS ||
 			!draft.values ||
 			typeof draft.values !== "object"
 		) {

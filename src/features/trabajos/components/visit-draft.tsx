@@ -12,23 +12,24 @@ import {
 	useSyncExternalStore,
 	type ReactNode,
 } from "react";
+import { unstable_isUnrecognizedActionError as isOutdatedPageError } from "next/navigation";
 
 import {
 	classifyVisitActionError,
 	collectDraftValues,
-	purgeVisitDrafts,
 	readVisitDraft,
 	visitDraftKey,
 	writeVisitDraft,
 	type VisitDraft as Draft,
-	type VisitDraftValues,
 } from "../visit-draft-storage";
 
 const SAVE_DELAY_MS = 400;
 
 type VisitDraftContextValue = {
-	values: VisitDraftValues;
-	save: () => void;
+	/** Valor del borrador, solo mientras se monta el formulario recuperado. */
+	initialValue: (name: string) => string | undefined;
+	/** Devuelve si lo capturado quedó en el dispositivo. */
+	save: () => boolean;
 	markSaved: (leaving: boolean) => void;
 };
 
@@ -36,7 +37,9 @@ const VisitDraftContext = createContext<VisitDraftContextValue | null>(null);
 
 /** Valor inicial de un campo: el del borrador, si lo hay. */
 export function useVisitDraftValue(name: string, fallback = "") {
-	return useContext(VisitDraftContext)?.values[name] ?? fallback;
+	const draft = useContext(VisitDraftContext);
+	const [value] = useState(() => draft?.initialValue(name) ?? fallback);
+	return value;
 }
 
 type VisitActionState = { error: string | null; success: string | null };
@@ -51,12 +54,21 @@ export function useVisitDraftAction<State extends VisitActionState>(
 	const draft = useContext(VisitDraftContext);
 
 	return async (state: State, formData: FormData): Promise<State> => {
-		draft?.save();
+		const kept = draft?.save() ?? false;
 		try {
 			const result = await action(state, formData);
 			if (result?.success) draft?.markSaved(false);
 			return result;
 		} catch (error) {
+			if (isOutdatedPageError(error)) {
+				return {
+					...state,
+					success: null,
+					error: kept
+						? "La app se actualizó y esta página ya no puede guardar. Recárgala: recuperaremos lo que capturaste."
+						: "La app se actualizó y esta página ya no puede guardar. Copia lo que capturaste y recárgala.",
+				};
+			}
 			const outcome = classifyVisitActionError(error);
 			if (outcome === "failed") {
 				return {
@@ -106,6 +118,7 @@ export function VisitDraft({
 	const timerRef = useRef<number | null>(null);
 	const lastSavedRef = useRef("{}");
 	const closedRef = useRef(false);
+	const mountedFormRef = useRef<string | null>(null);
 	const [discarded, setDiscarded] = useState(false);
 	const [saveFailed, setSaveFailed] = useState(false);
 
@@ -128,19 +141,26 @@ export function VisitDraft({
 		return element ? collectDraftValues(new FormData(element)) : null;
 	}
 
+	// Un campo que se quita y vuelve a aparecer no debe recuperar un valor viejo.
+	function initialValue(name: string) {
+		if (mountedFormRef.current === formKey) return undefined;
+		return draft?.values[name];
+	}
+
 	function save() {
 		if (timerRef.current !== null) window.clearTimeout(timerRef.current);
 		timerRef.current = null;
 		const values = closedRef.current ? null : currentValues();
-		if (!values) return;
+		if (!values) return false;
 		const serialized = JSON.stringify(values);
-		if (serialized === lastSavedRef.current) return;
+		if (serialized === lastSavedRef.current) return true;
 		const saved = withStorage((storage) => {
 			writeVisitDraft(storage, key, values);
 			return true;
 		});
 		if (saved) lastSavedRef.current = serialized;
 		setSaveFailed(!saved);
+		return Boolean(saved);
 	}
 
 	function markSaved(leaving: boolean) {
@@ -156,6 +176,8 @@ export function VisitDraft({
 		lastSavedRef.current = "{}";
 		withStorage((storage) => storage.removeItem(key));
 		setDiscarded(true);
+		// El botón desaparece: el foco no debe perderse.
+		containerRef.current?.focus();
 	}
 
 	const saveRef = useRef(save);
@@ -166,6 +188,7 @@ export function VisitDraft({
 	// Los campos de texto no son controlados, así que se llenan aquí; los demás
 	// toman su valor de `useVisitDraftValue` al montarse.
 	useLayoutEffect(() => {
+		mountedFormRef.current = formKey;
 		if (!draft) return;
 		lastSavedRef.current = JSON.stringify(draft.values);
 		for (const [name, value] of Object.entries(draft.values)) {
@@ -174,12 +197,11 @@ export function VisitDraft({
 			>(`[name="${CSS.escape(name)}"]:not([type="hidden"])`);
 			if (field) field.value = value;
 		}
-	}, [draft]);
+	}, [draft, formKey]);
 
 	useEffect(() => {
 		const container = containerRef.current;
 		if (!container) return;
-		withStorage((storage) => purgeVisitDrafts(storage));
 
 		const schedule = () => {
 			if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -209,13 +231,24 @@ export function VisitDraft({
 	}, []);
 
 	// Al salir por un enlace interno, guarda lo último antes de quitar el formulario.
-	useLayoutEffect(() => () => saveRef.current(), []);
+	useLayoutEffect(
+		() => () => {
+			saveRef.current();
+		},
+		[],
+	);
 
 	return (
 		<VisitDraftContext.Provider
-			value={{ values: draft?.values ?? {}, save, markSaved }}
+			value={{ initialValue, save, markSaved }}
 		>
-			<div ref={containerRef} className="space-y-5">
+			<div
+				ref={containerRef}
+				tabIndex={-1}
+				role="group"
+				aria-label="Formulario de visita"
+				className="space-y-5 outline-none"
+			>
 				<div role="status">
 					{draft ? (
 						<div className="flex flex-col gap-3 rounded-[18px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
@@ -225,7 +258,7 @@ export function VisitDraft({
 									dateStyle: "medium",
 									timeStyle: "short",
 								}).format(draft.savedAt)}
-								). Todavía no está guardado en la visita.
+								). Revísalo y guarda la visita.
 							</p>
 							<button
 								type="button"
@@ -240,7 +273,7 @@ export function VisitDraft({
 				{saveFailed ? (
 					<p
 						role="alert"
-						className="rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+						className="sticky top-2 z-10 rounded-[18px] border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
 					>
 						Este dispositivo no permite guardar un borrador. Guarda la visita
 						antes de cerrar o recargar la página.

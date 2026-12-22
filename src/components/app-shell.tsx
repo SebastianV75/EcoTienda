@@ -28,6 +28,7 @@ import { MobileBottomNavigation } from "@/components/mobile-bottom-navigation";
 import { MobileSignOut } from "@/components/mobile-sign-out";
 import { ActionButton } from "@/components/ui/action-button";
 import { signOutAction } from "@/features/auth/actions";
+import { VisitDraftCleanup } from "@/features/trabajos/components/visit-draft-cleanup";
 import { roleConfig } from "@/features/auth/roles";
 import type { AppRole } from "@/types/auth";
 
@@ -141,6 +142,7 @@ export function AppShell({
 
 	return (
 		<div className="min-h-screen min-w-0 overflow-x-clip bg-[linear-gradient(180deg,rgba(247,249,246,0.98),rgba(240,245,240,0.94))] px-3 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3 text-[var(--foreground)] sm:px-5 sm:pb-[calc(88px+env(safe-area-inset-bottom))] lg:px-0 lg:pt-0 lg:pb-0 print:min-h-0 print:bg-white print:p-0">
+			<VisitDraftCleanup />
 			<div
 				className={`mx-auto grid min-h-[calc(100vh-24px)] min-w-0 w-full max-w-7xl gap-4 transition-[grid-template-columns] duration-300 ease-out lg:max-w-none lg:min-h-screen lg:gap-0 ${isSidebarCollapsed ? "lg:grid-cols-[88px_minmax(0,1fr)]" : "lg:grid-cols-[272px_minmax(0,1fr)]"} print:min-h-0 print:grid-cols-1 print:gap-0`}
 			>
