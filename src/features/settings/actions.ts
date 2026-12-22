@@ -105,14 +105,27 @@ export async function updateCompanySettingsAction(
 		};
 	}
 
-	const { error: updateError } = await supabase
+	const { error: updateError, count } = await supabase
 		.from("company_settings")
-		.update({ ...values, updated_at: new Date().toISOString() })
+		.update(
+			{ ...values, updated_at: new Date().toISOString() },
+			{ count: "exact" },
+		)
 		.eq("id", rows[0].id);
 
 	if (updateError) {
 		return {
 			error: "No se pudieron guardar los datos de la empresa.",
+			success: false,
+		};
+	}
+
+	// Si la base no permite la edición, no da error: solo no cambia ninguna fila.
+	// Pasa cuando la sesión todavía lleva el rol anterior de la persona.
+	if (count !== 1) {
+		return {
+			error:
+				"No se guardaron los datos de la empresa. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
 			success: false,
 		};
 	}
