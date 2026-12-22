@@ -115,7 +115,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 						{sale.quotation_number && sale.quotation_id && (
 							<Link
 								href={`/admin/quotations/${sale.quotation_id}`}
-								className="mt-0.5 inline-flex items-center gap-1 text-sm font-medium text-emerald-600 hover:underline"
+								className="mt-0.5 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline"
 							>
 								<svg
 									className="h-3.5 w-3.5"

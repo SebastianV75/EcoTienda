@@ -177,9 +177,13 @@ body::before {
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.24), transparent 72%);
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+/* En la capa base: fuera de ella ganaría a `text-white` y demás utilidades, y los
+   enlaces con fondo verde quedarían con texto oscuro. */
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 }
 
 button,
@@ -203,7 +207,7 @@ button:active {
 }
 
 :where(a, button, input, textarea, select):focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--brand-action);
   outline-offset: 3px;
   box-shadow: var(--focus-ring);
 }
