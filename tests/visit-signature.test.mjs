@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateSync } from "node:zlib";
 
-import { hasSignatureInk, strokeLength } from "../src/features/documents/signature-ink.ts";
+import { clampToCanvas, hasSignatureInk, strokeLength } from "../src/features/documents/signature-ink.ts";
 import { saveVisitaPanelesAction } from "../src/features/trabajos/visita-paneles-actions.ts";
 
 /** PNG RGBA como el que produce el lienzo; `ink` son los píxeles negros. */
@@ -58,7 +58,8 @@ test("la visita rechaza una firma en blanco antes de guardar", async () => {
 
 test("la visita acepta una firma dibujada, o ninguna", async () => {
 	for (const signature of [canvasPng(30), ""]) {
-		const { error } = await save(signature);
+		const { error, reachedDatabase } = await save(signature);
+		assert.equal(reachedDatabase, true, "debe pasar la validación y llegar a guardar");
 		assert.doesNotMatch(error ?? "", /firma/);
 	}
 });
@@ -67,4 +68,12 @@ test("un toque sin trazo no cuenta como firma", () => {
 	assert.equal(hasSignatureInk(0), false);
 	assert.equal(hasSignatureInk(strokeLength({ x: 10, y: 10 }, { x: 12, y: 11 })), false);
 	assert.equal(hasSignatureInk(strokeLength({ x: 10, y: 10 }, { x: 90, y: 60 })), true);
+});
+
+test("un trazo que sale del recuadro no cuenta como firma", () => {
+	const canvas = { width: 800, height: 400 };
+	const from = clampToCanvas({ x: 798, y: 200 }, canvas);
+	const to = clampToCanvas({ x: 1400, y: 200 }, canvas);
+	assert.deepEqual(to, { x: 800, y: 200 });
+	assert.equal(hasSignatureInk(strokeLength(from, to)), false);
 });
