@@ -7,7 +7,7 @@ import { GET } from "../src/app/api/quotations/[id]/pdf/route.ts";
 const STALE_PDF = "%PDF-1.7 version anterior";
 
 /** Base simulada: `storage` guarda un PDF anterior que nunca debe descargarse. */
-function useDatabase({ productName = "Panel 620 W", itemsError = null } = {}) {
+function useDatabase({ productName = "Panel 620 W", itemsError = null, companyError = { code: "PGRST116" } } = {}) {
 	const quotation = {
 		id: "q1",
 		quotation_number: "EcoCotizacion-007",
@@ -26,7 +26,7 @@ function useDatabase({ productName = "Panel 620 W", itemsError = null } = {}) {
 			],
 			error: itemsError,
 		},
-		company_settings: { data: null, error: { code: "PGRST116" } },
+		company_settings: { data: null, error: companyError },
 	};
 	const writes = [];
 	globalThis.__ecotiendaSupabase = {
@@ -108,4 +108,9 @@ test("un emoji o símbolo sin soporte no impide generar el PDF", async () => {
 	assert.match(text, /->/);
 	assert.match(text, /ohm/);
 	assert.doesNotMatch(text, /undefined/);
+});
+
+test("si falla la lectura de la empresa no se inventan sus datos de contacto", async () => {
+	useDatabase({ companyError: { code: "500" } });
+	assert.equal((await download()).status, 303);
 });

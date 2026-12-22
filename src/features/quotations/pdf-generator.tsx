@@ -6,6 +6,7 @@ import {
 	type PDFPage,
 } from "pdf-lib";
 
+import { defaultCompanySettings } from "@/features/settings/defaults";
 import { calculateQuotationTotals } from "./quotation-items";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -283,23 +284,12 @@ async function getCompanySettings(): Promise<CompanySettings> {
 		.select("*")
 		.single();
 
-	if (error || !data) {
-		return {
-			id: "",
-			company_name: "EcoTienda",
-			slogan: "Soluciones sustentables para tu hogar",
-			address: "Av. Principal 123",
-			city: "Guadalajara",
-			state: "Jalisco",
-			zip_code: "44100",
-			phone: "(33) 1234-5678",
-			fax: "",
-			email: "contacto@ecotienda.com",
-			contact_name: "Administrador EcoTienda",
-			payment_terms_days: 30,
-			updated_at: new Date().toISOString(),
-		};
+	// PGRST116: aún no hay configuración guardada. Cualquier otro error no debe
+	// producir un PDF con datos de contacto que no son los de la empresa.
+	if (error && error.code !== "PGRST116") {
+		throw new Error("No se pudieron cargar los datos de la empresa.");
 	}
+	if (!data) return defaultCompanySettings;
 	return data as CompanySettings;
 }
 
