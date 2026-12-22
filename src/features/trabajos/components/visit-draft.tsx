@@ -20,7 +20,7 @@ import {
 	readSignOutMark,
 	readVisitDraft,
 	visitDraftKey,
-	writeVisitDraft,
+	saveOpenVisitDraft,
 	type VisitDraft as Draft,
 } from "../visit-draft-storage";
 
@@ -154,20 +154,13 @@ export function VisitDraft({
 		timerRef.current = null;
 		const values = closedRef.current ? null : currentValues();
 		if (!values) return false;
-		// Se cerró la sesión, aquí o en otra pestaña: los datos no deben volver.
-		if (withStorage(readSignOutMark) !== signOutMark) {
-			setSaveFailed(true);
-			return false;
-		}
 		const serialized = JSON.stringify(values);
-		if (serialized === lastSavedRef.current) {
-			setSaveFailed(false);
-			return true;
-		}
-		const saved = withStorage((storage) => {
-			writeVisitDraft(storage, key, values);
-			return true;
-		});
+		const saved = withStorage((storage) =>
+			saveOpenVisitDraft(storage, key, values, {
+				openedMark: signOutMark,
+				changed: serialized !== lastSavedRef.current,
+			}),
+		);
 		if (saved) lastSavedRef.current = serialized;
 		setSaveFailed(!saved);
 		return Boolean(saved);

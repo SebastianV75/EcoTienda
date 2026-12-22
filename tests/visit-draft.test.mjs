@@ -10,6 +10,7 @@ import {
 	purgeVisitDrafts,
 	readSignOutMark,
 	readVisitDraft,
+	saveOpenVisitDraft,
 	visitDraftKey,
 	writeVisitDraft,
 } from "../src/features/trabajos/visit-draft-storage.ts";
@@ -131,12 +132,67 @@ test("si la sesión no se cerró, los borradores vuelven", async () => {
 
 test("cada cierre de sesión cambia la marca, y deshacerlo recupera la anterior", () => {
 	const storage = fakeStorage();
-	clearVisitDrafts(storage, 1);
+	clearVisitDrafts(storage, "1");
 	assert.equal(readSignOutMark(storage), "1");
-	const restore = clearVisitDrafts(storage, 2);
+	const restore = clearVisitDrafts(storage, "2");
 	assert.equal(readSignOutMark(storage), "2");
 	restore();
 	assert.equal(readSignOutMark(storage), "1");
+});
+
+test("un formulario abierto antes de cerrar sesión no vuelve a guardar su borrador", () => {
+	const storage = fakeStorage();
+	const key = visitDraftKey("u1", "visita-paneles", "t1");
+	const save = (openedMark, changed = true) => saveOpenVisitDraft(storage, key, { notes: "x" }, { openedMark, changed });
+	const openedMark = readSignOutMark(storage);
+	assert.equal(save(openedMark, false), true);
+	assert.equal(readVisitDraft(storage, key), null, "sin cambios no reescribe");
+	assert.equal(save(openedMark), true);
+	assert.ok(readVisitDraft(storage, key));
+	clearVisitDrafts(storage);
+	assert.equal(save(openedMark), false);
+	assert.equal(save(openedMark, false), false);
+	assert.equal(readVisitDraft(storage, key), null);
+	assert.equal(save(readSignOutMark(storage)), true, "un formulario nuevo sí guarda");
+	const component = readFileSync(new URL("../src/features/trabajos/components/visit-draft.tsx", import.meta.url), "utf8");
+	assert.match(component, /saveOpenVisitDraft\(/);
+	assert.doesNotMatch(component, /writeVisitDraft|setItem/, "solo guarda por la función que revisa la marca");
+});
+
+test("un intento fallido no deshace otro cierre de sesión que sí terminó", () => {
+	const storage = fakeStorage();
+	const key = visitDraftKey("u1", "visita-paneles", "t1");
+	writeVisitDraft(storage, key, { notes: "x" });
+	const restoreFailed = clearVisitDrafts(storage);
+	clearVisitDrafts(storage);
+	const mark = readSignOutMark(storage);
+	restoreFailed();
+	assert.equal(readVisitDraft(storage, key), null);
+	assert.equal(readSignOutMark(storage), mark);
+});
+
+test("la marca se escribe antes de borrar, y un almacenamiento lleno no impide el borrado", () => {
+	const key = visitDraftKey("u1", "visita-paneles", "t1");
+	const storage = fakeStorage();
+	writeVisitDraft(storage, key, { notes: "x" });
+	const { removeItem } = storage;
+	storage.removeItem = (name) => {
+		assert.ok(readSignOutMark(storage), "la marca ya está puesta");
+		removeItem(name);
+	};
+	clearVisitDrafts(storage);
+	assert.equal(readVisitDraft(storage, key), null);
+
+	const full = fakeStorage();
+	writeVisitDraft(full, key, { notes: "x" });
+	const put = full.setItem;
+	full.setItem = (name, value) => {
+		if (full.length) throw new Error("QuotaExceededError");
+		put(name, value);
+	};
+	clearVisitDrafts(full);
+	assert.equal(readVisitDraft(full, key), null);
+	assert.ok(readSignOutMark(full), "la marca cabe después de borrar");
 });
 
 test("ninguna pantalla cierra la sesión sin quitar los borradores", () => {
@@ -151,6 +207,8 @@ test("ninguna pantalla cierra la sesión sin quitar los borradores", () => {
 		assert.deepEqual(found.sort(), expected, call);
 	}
 	for (const form of ["reset", "set"]) {
-		assert.match(readFileSync(new URL(`features/auth/${form}-password-form.tsx`, src), "utf8"), /withDraftsClearedOnExit\(/);
+		const source = readFileSync(new URL(`features/auth/${form}-password-form.tsx`, src), "utf8");
+		assert.match(source, /savePassword = withDraftsClearedOnExit\(/);
+		assert.match(source, /useActionState\(\s*savePassword\b/);
 	}
 });
