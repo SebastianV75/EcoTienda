@@ -62,13 +62,47 @@ function extractClientName(project: string | null | undefined): string {
 		: project.trim();
 }
 
+const PDF_TEXT_REPLACEMENTS: Record<string, string> = {
+	"→": "->",
+	"≥": ">=",
+	"≤": "<=",
+	"−": "-",
+	"‑": "-",
+	"₂": "2",
+	Ω: "ohm",
+};
+
+const fontCharacterSets = new WeakMap<PDFFont, Set<number>>();
+
+/**
+ * Las fuentes estándar del PDF no incluyen todos los caracteres (por ejemplo,
+ * emojis) y uno solo impediría generar el documento.
+ */
+function toPrintableText(text: string, font: PDFFont): string {
+	let supported = fontCharacterSets.get(font);
+	if (!supported) {
+		supported = new Set(font.getCharacterSet());
+		fontCharacterSets.set(font, supported);
+	}
+
+	let printable = "";
+	for (const character of text.normalize("NFC")) {
+		if (/\s/.test(character) || supported.has(character.codePointAt(0)!)) {
+			printable += character;
+		} else if (!/[\p{M}\p{Cf}]/u.test(character)) {
+			printable += PDF_TEXT_REPLACEMENTS[character] ?? "?";
+		}
+	}
+	return printable;
+}
+
 function wrapText(
 	text: string,
 	font: PDFFont,
 	size: number,
 	width: number,
 ): string[] {
-	return text.split("\n").flatMap((paragraph) => {
+	return toPrintableText(text, font).split("\n").flatMap((paragraph) => {
 		const words = paragraph.split(/\s+/).filter(Boolean);
 		if (words.length === 0) return [""];
 		const lines: string[] = [];
@@ -299,7 +333,11 @@ async function getQuotationData(quotationId: string): Promise<{
 	};
 }
 
-async function generateQuotationPDF(
+/**
+ * Genera el PDF con los datos guardados en este momento. No se guarda una copia:
+ * si la copia no se pudiera actualizar, se descargaría una versión anterior.
+ */
+export async function generateQuotationPDF(
 	quotationId: string,
 ): Promise<Buffer> {
 	const { quotation, items } = await getQuotationData(quotationId);
@@ -510,41 +548,4 @@ async function generateQuotationPDF(
 	});
 	drawFooter(page, font, boldFont, company);
 	return Buffer.from(await pdf.save());
-}
-
-async function uploadPDFToStorage(
-	buffer: Buffer,
-	filename: string,
-): Promise<string> {
-	const supabase = await createSupabaseServerClient();
-	const { data, error } = await supabase.storage
-		.from("quotations")
-		.upload(filename, buffer, { contentType: "application/pdf", upsert: true });
-	if (error) throw new Error(`No se pudo subir el PDF: ${error.message}`);
-	return supabase.storage.from("quotations").getPublicUrl(data.path).data
-		.publicUrl;
-}
-
-export async function generateAndSavePDF(quotationId: string): Promise<string> {
-	const supabase = await createSupabaseServerClient();
-	const { data: quotation, error } = await supabase
-		.from("quotations")
-		.select("quotation_number")
-		.eq("id", quotationId)
-		.single();
-	if (error || !quotation?.quotation_number)
-		throw new Error("quotation_number no encontrado");
-
-	const filename = `${quotation.quotation_number}.pdf`;
-	const pdfUrl = await uploadPDFToStorage(
-		await generateQuotationPDF(quotationId),
-		filename,
-	);
-	const { error: updateError } = await supabase
-		.from("quotations")
-		.update({ pdf_url: pdfUrl })
-		.eq("id", quotationId);
-	if (updateError)
-		throw new Error(`No se pudo actualizar pdf_url: ${updateError.message}`);
-	return pdfUrl;
 }

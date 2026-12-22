@@ -38,7 +38,6 @@ export type Quotation = {
 	total: number;
 	status: "draft" | "sent" | "accepted" | "rejected";
 	items: QuotationItem[];
-	pdf_url?: string | null;
 	created_at?: string;
 	updated_at?: string;
 	created_by?: string;

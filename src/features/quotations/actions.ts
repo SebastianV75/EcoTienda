@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireRole } from "@/features/auth/session";
 import { generateQuotationNumber } from "./quotation-number";
-import { generateAndSavePDF } from "./pdf-generator";
 import {
 	calculateQuotationTotals,
 	normalizeQuotationItems,
@@ -401,12 +400,6 @@ export async function createQuotationAction(
 		}
 	}
 
-	try {
-		await generateAndSavePDF(quotation.id);
-	} catch {
-		// La cotización queda guardada; el PDF se puede regenerar al descargarlo.
-	}
-
 	revalidatePath("/admin");
 	revalidatePath("/admin/quotations");
 	if (trabajoId) {
@@ -483,12 +476,6 @@ export async function updateQuotationAction(
 				? "No se pudo actualizar la cotización. Los datos anteriores no cambiaron."
 				: "No se pudo confirmar si la cotización se guardó. Ábrela en otra pestaña y revisa sus datos antes de volver a guardar.",
 		};
-	}
-
-	try {
-		await generateAndSavePDF(quotationId);
-	} catch {
-		// La cotización queda guardada; el PDF se puede regenerar al descargarlo.
 	}
 
 	revalidatePath("/admin/quotations");
