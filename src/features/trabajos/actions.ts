@@ -168,7 +168,7 @@ export async function updateTrabajoAssignmentAction(
 	formData: FormData,
 ): Promise<TrabajoAssignmentActionState> {
 	if (hasSupabaseEnv()) {
-		await requireRole(["admin", "technician"]);
+		await requireRole(["admin"]);
 	}
 
 	const trabajoId = getString(formData, "trabajo_id");
