@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/features/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { generateAndSavePDF } from "@/features/quotations/pdf-generator";
+import {
+	generateQuotationPDF,
+	logQuotationPdfFailure,
+} from "@/features/quotations/pdf-generator";
 
 export async function GET(
 	_request: Request,
@@ -29,7 +32,7 @@ export async function GET(
 
 	const { data: quotation, error } = await supabase
 		.from("quotations")
-		.select("pdf_url, quotation_number, trabajo:trabajos(status)")
+		.select("quotation_number, trabajo:trabajos(status)")
 		.eq("id", id)
 		.single();
 
@@ -50,37 +53,26 @@ export async function GET(
 		);
 	}
 
-	let pdfUrl = quotation.pdf_url;
-
-	if (!pdfUrl) {
-		try {
-			pdfUrl = await generateAndSavePDF(id);
-		} catch {
-			return NextResponse.json(
-				{ error: "No se pudo preparar el PDF." },
-				{ status: 500 },
-			);
-		}
+	let pdf: Buffer;
+	try {
+		pdf = await generateQuotationPDF(id);
+	} catch (error) {
+		logQuotationPdfFailure(id, error);
+		// El enlace se abre como página: se regresa al detalle, que muestra el aviso.
+		return new NextResponse(null, {
+			status: 303,
+			headers: {
+				Location: `/admin/quotations/${id}?pdf=error`,
+				"Cache-Control": "private, no-store",
+			},
+		});
 	}
 
-	const filename = `${quotation.quotation_number}.pdf`;
-	const { data: pdfData, error: downloadError } = await supabase.storage
-		.from("quotations")
-		.download(filename);
-
-	if (downloadError || !pdfData) {
-		return NextResponse.json(
-			{ error: "No se pudo descargar el PDF." },
-			{ status: 500 },
-		);
-	}
-
-	const buffer = await pdfData.arrayBuffer();
-
-	return new NextResponse(buffer, {
+	return new NextResponse(new Uint8Array(pdf), {
 		headers: {
 			"Content-Type": "application/pdf",
-			"Content-Disposition": `attachment; filename="${filename}"`,
+			"Content-Disposition": `attachment; filename="${quotation.quotation_number ?? "Cotizacion"}.pdf"`,
+			"Cache-Control": "private, no-store",
 		},
 	});
 }

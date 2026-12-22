@@ -2,7 +2,9 @@
 
 ## Resumen
 
-El módulo de cotizaciones ahora incluye generación automática de PDF profesional al guardar cada cotización. El PDF se almacena en Supabase Storage y puede descargarse bajo demanda.
+El PDF de una cotización se genera al descargarlo, siempre con los datos guardados en ese momento. No se guarda una copia: el bucket `quotations` y la columna `pdf_url` ya no se usan y solo conservan archivos anteriores.
+
+Si se regresa a una versión anterior de la app, esa versión vuelve a descargar las copias guardadas, que pueden estar atrasadas. Antes de regresar, vacía la columna para que las genere de nuevo: `update quotations set pdf_url = null;`.
 
 ---
 
@@ -24,44 +26,6 @@ Este script crea:
 - Tabla `quotation_items` para productos
 - Políticas RLS para usuarios autenticados
 
-### 2. Crear Bucket de Storage
-
-1. Ve a **Supabase Dashboard → Storage**
-2. Click en **"New bucket"**
-3. Configuración:
-   - **Name:** `quotations`
-   - **Public bucket:** `false` (desactivado)
-   - **File size limit:** 10 MB (suficiente para PDFs)
-4. Click en **"Create bucket"**
-
-### 3. Configurar Políticas del Bucket
-
-En el bucket `quotations`, ve a **Policies** y crea:
-
-**Policy 1: Authenticated users can upload**
-
-```sql
-CREATE POLICY "Authenticated users can upload"
-  ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'quotations');
-```
-
-**Policy 2: Authenticated users can view**
-
-```sql
-CREATE POLICY "Authenticated users can view"
-  ON storage.objects FOR SELECT TO authenticated
-  USING (bucket_id = 'quotations');
-```
-
-**Policy 3: Authenticated users can delete**
-
-```sql
-CREATE POLICY "Authenticated users can delete"
-  ON storage.objects FOR DELETE TO authenticated
-  USING (bucket_id = 'quotations');
-```
-
 ---
 
 ## Uso del Sistema
@@ -76,8 +40,7 @@ CREATE POLICY "Authenticated users can delete"
 **Resultado:**
 
 - Se genera automáticamente un número consecutivo: `EcoCotizacion-001`, `EcoCotizacion-002`, etc.
-- Se crea el PDF profesional con todos los datos
-- El PDF se sube a Supabase Storage
+- El PDF queda disponible para descargarse con los datos guardados
 - Se redirige a la página de detalles de la cotización
 
 ### Ver Detalles de Cotización
@@ -171,23 +134,12 @@ Puedes cambiar:
 
 ### El PDF no se genera
 
-**Causa:** Error en la generación o subida a Storage.
+**Causa:** No se pudieron leer la cotización o sus productos. La cotización no cambia y no se descarga ningún archivo.
 
 **Solución:**
 
-1. Verifica que el bucket `quotations` existe en Storage
-2. Verifica las políticas del bucket
-3. Revisa los logs del servidor para errores específicos
-
-### El PDF se genera pero no se descarga
-
-**Causa:** Problema con la URL pública del Storage.
-
-**Solución:**
-
-1. Ve a **Storage → quotations → Settings**
-2. Verifica que la URL pública esté configurada
-3. Si el bucket es privado, el sistema usa URLs firmadas automáticamente
+1. Intenta de nuevo
+2. Revisa que la cotización se abra en su página de detalle
 
 ### Error "No se pudo cargar la cotización"
 
@@ -238,11 +190,10 @@ src/
 
 ## Próximos Pasos
 
-1. **Regenerar PDF:** Agregar botón para regenerar PDF si cambian los datos
-2. **Enviar por Email:** Integrar envío automático de PDF por correo
-3. **Firmas Digitales:** Agregar campo de firma en el PDF
-4. **Marca de Agua:** Agregar marca de agua "BORRADOR" hasta que se confirme
-5. **Multi-página:** Soporte para cotizaciones con muchos productos
+1. **Enviar por Email:** Integrar envío automático de PDF por correo
+2. **Firmas Digitales:** Agregar campo de firma en el PDF
+3. **Marca de Agua:** Agregar marca de agua "BORRADOR" hasta que se confirme
+4. **Multi-página:** Soporte para cotizaciones con muchos productos
 
 ---
 
@@ -252,5 +203,4 @@ Si encuentras problemas:
 
 1. Revisa los logs del servidor (`pnpm dev`)
 2. Verifica la consola del navegador
-3. Consulta la tabla `quotations` en Supabase para ver si `pdf_url` está poblado
-4. Verifica que el archivo existe en Storage
+3. Si el detalle muestra "No se pudo generar el PDF", comprueba que la cotización y sus productos se puedan leer

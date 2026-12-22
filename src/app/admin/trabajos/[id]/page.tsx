@@ -568,14 +568,12 @@ export default async function TrabajoDetailPage({
 										</p>
 									</div>
 									<div className="flex gap-2">
-										{linkedQuotation.pdf_url && (
-											<a
-												href={`/api/quotations/${linkedQuotation.id}/pdf`}
-												className="rounded-full border border-[var(--brand)] bg-white px-4 py-2 text-sm font-medium text-[var(--brand-strong)] transition duration-200 ease-out hover:bg-[var(--surface)]"
-											>
-												Descargar PDF
-											</a>
-										)}
+										<a
+											href={`/api/quotations/${linkedQuotation.id}/pdf`}
+											className="rounded-full border border-[var(--brand)] bg-white px-4 py-2 text-sm font-medium text-[var(--brand-strong)] transition duration-200 ease-out hover:bg-[var(--surface)]"
+										>
+											Descargar PDF
+										</a>
 										<Link
 											href={`/admin/quotations/${linkedQuotation.id}/edit`}
 											className="rounded-full bg-[var(--brand-action)] px-4 py-2 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)]"

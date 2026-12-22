@@ -15,7 +15,6 @@ export type QuotationListItem = {
 	status: string;
 	current_stage: string | null;
 	created_at: string;
-	pdf_url: string | null;
 };
 
 export type QuotationItem = {
@@ -43,7 +42,6 @@ export type QuotationDetail = {
 	total: number;
 	status: string;
 	created_at: string;
-	pdf_url: string | null;
 	items: QuotationItem[];
 };
 
@@ -95,7 +93,7 @@ export const getQuotations = cache(async (query?: string) => {
 	let request = supabase
 		.from("quotations")
 		.select(
-			"id, quotation_number, trabajo_id, supplier_name, project, subtotal, total, status, created_at, pdf_url, trabajo:trabajos(current_stage, status), items:quotation_items(amount)",
+			"id, quotation_number, trabajo_id, supplier_name, project, subtotal, total, status, created_at, trabajo:trabajos(current_stage, status), items:quotation_items(amount)",
 		)
 		.order("created_at", { ascending: false });
 
@@ -176,7 +174,7 @@ export const getQuotationByTrabajoId = cache(async (trabajoId: string) => {
 	const { data, error } = await supabase
 		.from("quotations")
 		.select(
-			"id, quotation_number, status, subtotal, total, pdf_url, trabajo:trabajos(status), items:quotation_items(amount)",
+			"id, quotation_number, status, subtotal, total, trabajo:trabajos(status), items:quotation_items(amount)",
 		)
 		.eq("trabajo_id", trabajoId)
 		.order("created_at", { ascending: false })
@@ -203,6 +201,5 @@ export const getQuotationByTrabajoId = cache(async (trabajoId: string) => {
 		quotation_number: string | null;
 		status: string;
 		total: number;
-		pdf_url: string | null;
 	};
 });

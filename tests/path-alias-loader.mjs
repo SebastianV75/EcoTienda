@@ -22,6 +22,10 @@ const stubbedSpecifiers = new Map([
 		new URL("./stubs/auth-session.mjs", import.meta.url).href,
 	],
 	[
+		"@/lib/supabase/server",
+		new URL("./stubs/supabase-server.mjs", import.meta.url).href,
+	],
+	[
 		"@/features/trabajos/data",
 		new URL("./stubs/trabajos-data.mjs", import.meta.url).href,
 	],

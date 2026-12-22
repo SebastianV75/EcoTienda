@@ -9,11 +9,14 @@ import type { Quotation, QuotationItem } from "@/types/quotation";
 
 export default async function QuotationDetailPage({
 	params,
+	searchParams,
 }: {
 	params: Promise<{ id: string }>;
+	searchParams?: Promise<{ pdf?: string }>;
 }) {
 	const user = await requireRole(["admin", "administrative"]);
 	const { id } = await params;
+	const pdfFailed = (await searchParams)?.pdf === "error";
 
 	const supabase = await createSupabaseServerClient();
 
@@ -122,6 +125,16 @@ export default async function QuotationDetailPage({
 						Descargar PDF
 					</Link>
 				</div>
+
+				{pdfFailed ? (
+					<p
+						role="alert"
+						className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+					>
+						No se pudo generar el PDF. La cotización está guardada y no se
+						descargó ningún archivo. Intenta de nuevo en un momento.
+					</p>
+				) : null}
 
 				<section className="rounded-panel border border-[var(--border-soft)] bg-white p-5 shadow-panel sm:p-6">
 					<div className="flex flex-col gap-5">

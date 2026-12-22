@@ -23,7 +23,6 @@ const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
 const { deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
 	['import { generateQuotationNumber } from "./quotation-number";', ""],
-	['import { generateAndSavePDF } from "./pdf-generator";', "const generateAndSavePDF = async () => {};"],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 ]);
 const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/actions.ts", [
