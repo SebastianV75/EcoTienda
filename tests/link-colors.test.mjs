@@ -27,10 +27,10 @@ test("la regla general de enlaces no anula el color de los botones", () => {
 	// Sin capa, una regla gana a cualquier utilidad de Tailwind, como `text-white`.
 	const unlayered = [];
 	css.walkRules((rule) => {
-		const targetsLinks = rule.selectors.some((selector) => /(^|[\s>])a(:[\w-]+)?$/.test(selector));
+		const targetsLinks = rule.selectors.some((selector) => /(^|[\s>+~])a(?![\w-])[^\s>+~]*$/.test(selector));
 		let parent = rule.parent;
 		while (parent && !(parent.type === "atrule" && parent.name === "layer")) parent = parent.parent;
-		if (targetsLinks && !parent) rule.walkDecls("color", () => unlayered.push(rule.selector));
+		if (targetsLinks && !parent) rule.walkDecls(/^(color|text-decoration)/, () => unlayered.push(rule.selector));
 	});
 	assert.deepEqual(unlayered, []);
 });
