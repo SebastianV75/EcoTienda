@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import { getBusinessDayStart } from "@/lib/business-date";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { WorkerSummary } from "@/types/worker";
 import type {
@@ -522,11 +523,17 @@ export const getTrabajosForList = cache(
 		}
 
 		if (filters.from) {
-			request = request.gte("created_at", filters.from);
+			request = request.gte(
+				"created_at",
+				getBusinessDayStart(filters.from).toISOString(),
+			);
 		}
 
 		if (filters.to) {
-			request = request.lte("created_at", `${filters.to}T23:59:59.999Z`);
+			request = request.lt(
+				"created_at",
+				getBusinessDayStart(filters.to, 1).toISOString(),
+			);
 		}
 
 		if (filters.q) {
