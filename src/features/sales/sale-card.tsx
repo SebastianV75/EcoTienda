@@ -303,7 +303,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 								</svg>
 								{state.quotationTotal === undefined
 									? "Venta realizada"
-									: `Confirmar por ${formatAmount(amount)}`}
+									: `Confirmar ${formatAmount(amount)}`}
 							</ActionButton>
 						)}
 						<ActionButton

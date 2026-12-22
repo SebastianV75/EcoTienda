@@ -571,7 +571,7 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
  * Una base en memoria con un trabajo en venta. `onWrite(table, db)` corre después
  * de cada escritura que cambió algo, como lo haría otra persona en ese momento.
  */
-function useSaleDatabase({ total = 1000, sale = null, onWrite = () => {} } = {}) {
+function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {} } = {}) {
 	const db = {
 		trabajos: [{ id: "t1", status: "open", current_stage: "venta", cotizacion_completed_at: "2026-12-02", venta_completed_at: null }],
 		quotations: [{ id: "q1", trabajo_id: "t1", quotation_number: "C-1", subtotal: total, total, project: "Ana", items: [{ amount: total }] }],
@@ -615,12 +615,12 @@ const saleState = { error: null, success: null };
 const isOpen = (db) => db.trabajos[0].current_stage === "venta" && db.trabajos[0].venta_completed_at === null;
 
 test("la tarjeta de ventas muestra el total vigente, no la copia de cuando se confirmó", async () => {
-	useSaleDatabase({ total: 1500, sale: { agreed_amount: 1000 } });
+	openSaleDatabase({ total: 1500, sale: { agreed_amount: 1000 } });
 	const [open] = await getSales();
 	assert.equal(open.quotation_amount, 1500);
 	assert.equal(open.confirmed_amount, 1000);
 	// Una venta que ya se cerró conserva su monto.
-	useSaleDatabase({ total: 1500, sale: { agreed_amount: 900, completed_at: "2026-12-03" } });
+	openSaleDatabase({ total: 1500, sale: { agreed_amount: 900, completed_at: "2026-12-03" } });
 	const [closed] = await getSales();
 	assert.equal(closed.quotation_amount, 900);
 	assert.equal(closed.confirmed_amount, null);
@@ -628,7 +628,7 @@ test("la tarjeta de ventas muestra el total vigente, no la copia de cuando se co
 
 for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista de ventas", confirmSaleAction]]) {
 	test(`desde ${route} no se cierra con un monto que ya cambió`, async () => {
-		const db = useSaleDatabase({ total: 1500, sale: { agreed_amount: 1000 } });
+		const db = openSaleDatabase({ total: 1500, sale: { agreed_amount: 1000 } });
 		const before = structuredClone(db.trabajo_sale_stage);
 		const result = await close(saleState, saleForm("1000"));
 		assert.match(result.error, /cambió de \$1,000\.00 a \$1,500\.00 y la venta no se cerró/);
@@ -644,7 +644,7 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 	});
 
 	test(`desde ${route} una pantalla que no dice qué total mostró tampoco cierra`, async () => {
-		const db = useSaleDatabase();
+		const db = openSaleDatabase();
 		const form = saleForm("1000");
 		form.delete("quotation_total");
 		const result = await close(saleState, form);
@@ -654,11 +654,11 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 }
 
 test("un monto acordado distinto al de la cotización se respeta si la cotización no cambió", async () => {
-	const db = useSaleDatabase({ total: 1000, sale: { agreed_amount: 1000 } });
+	const db = openSaleDatabase({ total: 1000, sale: { agreed_amount: 1000 } });
 	assert.equal((await saveTrabajoVentaAction(saleState, saleForm("900", "1000"))).error, null);
 	assert.equal(db.trabajo_sale_stage[0].agreed_amount, 900);
 	// Si cambió, también se avisa: el acuerdo se hizo viendo otro total.
-	useSaleDatabase({ total: 1200 });
+	openSaleDatabase({ total: 1200 });
 	assert.equal((await saveTrabajoVentaAction(saleState, saleForm("900", "1000"))).quotationTotal, 1200);
 });
 
@@ -666,7 +666,7 @@ for (const table of ["trabajo_quotation_stage", "trabajo_sale_stage", "trabajos"
 	test(`si la cotización cambia mientras se cierra (al escribir ${table}), la venta queda abierta`, async () => {
 		for (const [sale, newTotal] of [[null, 1500], [{ agreed_amount: 1000 }, 1500], [{ agreed_amount: 1000 }, 0]]) {
 			let changed = false;
-			const db = useSaleDatabase({
+			const db = openSaleDatabase({
 				sale,
 				onWrite(written) {
 					if (written === table && !changed) {
@@ -690,7 +690,7 @@ test("si otra persona cierra la venta al mismo tiempo, la suya no se pierde", as
 	for (const table of ["trabajo_quotation_stage", "trabajo_sale_stage"]) {
 		let closed = false;
 		const theirs = { agreed_amount: 950, completed_at: "2026-12-22T00:00:00Z" };
-		const db = useSaleDatabase({
+		const db = openSaleDatabase({
 			sale: { agreed_amount: 1000 },
 			onWrite(written) {
 				if (written !== table || closed) return;
