@@ -495,7 +495,7 @@ export function GoogleMapsPicker({
 					<p className="text-xs text-emerald-700">
 						✓ Coordenadas: {coordinates}
 					</p>
-					<p className="mt-1 text-xs text-emerald-600">
+					<p className="mt-1 text-xs text-emerald-700">
 						💡 Arrastra el pin o haz click en el mapa para ajustar
 					</p>
 				</div>

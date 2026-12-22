@@ -65,7 +65,7 @@ export function VisitaAmpliarForm({
 				<div className="space-y-5">
 					<SectionHeader>Datos Generales</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<VisitField label="Fecha" htmlFor="execution_date">
+						<VisitField label="Fecha" htmlFor="execution_date" required>
 							<DateTimePicker name="execution_date" />
 						</VisitField>
 
