@@ -11,6 +11,7 @@ import {
 	useUploadTracker,
 } from "./components/upload-tracker";
 import { VisitSubmitButton } from "./components/visit-submit-button";
+import { useVisitDraftAction, useVisitDraftValue } from "./components/visit-draft";
 import { GoogleMapsPicker } from "./components/google-maps-picker";
 import { ToggleGroup } from "./components/toggle-group";
 import { SurveySelect } from "./components/survey-select";
@@ -64,11 +65,13 @@ export function VisitaPanelesForm({
 	googleMapsApiKey = null,
 }: VisitaPanelesFormProps) {
 	const [state, formAction, isPending] = useActionState(
-		saveVisitaPanelesAction,
+		useVisitDraftAction(saveVisitaPanelesAction),
 		initialState,
 	);
 	const { pendingUploads, registerUpload } = useUploadTracker();
-	const [hasMinisplit, setHasMinisplit] = useState("");
+	const [hasMinisplit, setHasMinisplit] = useState(
+		useVisitDraftValue("has_minisplit"),
+	);
 
 	return (
 		<form

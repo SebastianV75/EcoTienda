@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useVisitDraftValue } from "./visit-draft";
 type DropdownOption = string | {
 	label: string;
 	href: string;
@@ -34,7 +35,7 @@ export function DropdownSelect({
 	description,
 	placement = "auto",
 }: DropdownSelectProps) {
-	const [selected, setSelected] = useState(defaultValue);
+	const [selected, setSelected] = useState(useVisitDraftValue(name, defaultValue));
 	const [isOpen, setIsOpen] = useState(false);
 	const [dropdownPos, setDropdownPos] = useState<DropdownPosition | null>(null);
 	const containerRef = useRef<HTMLDivElement>(null);

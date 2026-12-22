@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useVisitDraftValue } from "./visit-draft";
 type SurveySelectProps = {
 	name: string;
 	options: string[];
@@ -10,7 +11,7 @@ type SurveySelectProps = {
 };
 
 export function SurveySelect({ name, options, defaultValue = "", onChange }: SurveySelectProps) {
-	const [selected, setSelected] = useState(defaultValue);
+	const [selected, setSelected] = useState(useVisitDraftValue(name, defaultValue));
 
 	function handleSelect(value: string) {
 		setSelected(value);

@@ -93,7 +93,7 @@ export async function assertVisitActionAccess(
 		trabajo.status === "archived" ||
 		!["agenda", "visita"].includes(trabajo.current_stage)
 	) {
-		return "La visita ya fue completada o el trabajo ya avanzó a otra etapa.";
+		return "La visita ya fue completada o el trabajo ya avanzó a otra etapa. Revisa en el hub lo que quedó guardado antes de capturarla otra vez.";
 	}
 	if (!agenda || agenda.assignee_worker_id !== worker.id) {
 		return "Solo el técnico asignado puede guardar esta visita.";
@@ -135,7 +135,7 @@ export async function completeVisitWorkflow(
 		return "Solo el técnico asignado puede guardar esta visita.";
 	}
 	if (error.message.includes("ya fue completada")) {
-		return "La visita ya fue completada o el trabajo ya avanzó a otra etapa.";
+		return "La visita ya fue completada o el trabajo ya avanzó a otra etapa. Revisa en el hub lo que quedó guardado antes de capturarla otra vez.";
 	}
 
 	return "No se pudo guardar la visita y actualizar la agenda. No se realizaron cambios.";

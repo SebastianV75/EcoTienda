@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 
+import { useVisitDraftValue } from "./visit-draft";
 export type GoogleMapsLocation = {
 	address: string;
 	coordinates: string;
@@ -191,12 +192,13 @@ export async function geocodeAddress(address: string, apiKey: string) {
 export function GoogleMapsPicker({
 	name,
 	addressName,
-	defaultValue = "",
+	defaultValue: initialCoordinates = "",
 	defaultAddress = "",
 	label = "📍 Seleccionar ubicación en el mapa",
 	googleMapsApiKey = null,
 	onLocationChangeAction,
 }: GoogleMapsPickerProps) {
+	const defaultValue = useVisitDraftValue(name, initialCoordinates);
 	const [address, setAddress] = useState(defaultAddress);
 	const [coordinates, setCoordinates] = useState(defaultValue);
 	const addressRef = useRef(defaultAddress);

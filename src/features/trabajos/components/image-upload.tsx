@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import { useReportUpload } from "./upload-tracker";
+import { useVisitDraftValue } from "./visit-draft";
 
 const BUCKET_NAME = "visita-images";
 
@@ -21,7 +22,7 @@ export function ImageUpload({
 	fieldName,
 	defaultValue = "",
 }: ImageUploadProps) {
-	const [imageUrl, setImageUrl] = useState(defaultValue);
+	const [imageUrl, setImageUrl] = useState(useVisitDraftValue(name, defaultValue));
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	useReportUpload(uploading);

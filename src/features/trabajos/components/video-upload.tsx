@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import { useReportUpload } from "./upload-tracker";
+import { useVisitDraftValue } from "./visit-draft";
 
 const BUCKET_NAME = "visita-images";
 
@@ -22,7 +23,7 @@ export function VideoUpload({
 	defaultValue = "",
 	label = "🎬 Subir un video",
 }: VideoUploadProps) {
-	const [videoUrl, setVideoUrl] = useState(defaultValue);
+	const [videoUrl, setVideoUrl] = useState(useVisitDraftValue(name, defaultValue));
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	useReportUpload(uploading);

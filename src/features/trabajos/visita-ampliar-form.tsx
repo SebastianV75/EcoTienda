@@ -10,6 +10,7 @@ import {
 	useUploadTracker,
 } from "./components/upload-tracker";
 import { VisitSubmitButton } from "./components/visit-submit-button";
+import { useVisitDraftAction } from "./components/visit-draft";
 import { VideoUpload } from "./components/video-upload";
 import { GoogleMapsPicker } from "./components/google-maps-picker";
 import { DateTimePicker } from "./components/date-time-picker";
@@ -61,7 +62,7 @@ export function VisitaAmpliarForm({
 	googleMapsApiKey = null,
 }: VisitaAmpliarFormProps) {
 	const [state, formAction, isPending] = useActionState(
-		saveVisitaAmpliarAction,
+		useVisitDraftAction(saveVisitaAmpliarAction),
 		initialState,
 	);
 	const { pendingUploads, registerUpload } = useUploadTracker();
@@ -301,7 +302,7 @@ export function VisitaAmpliarForm({
 			</UploadTrackerProvider>
 
 			{state.error ? (
-				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+				<p role="alert" className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
 					{state.error}
 				</p>
 			) : null}

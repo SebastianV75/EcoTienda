@@ -10,6 +10,7 @@ import {
 	useUploadTracker,
 } from "./components/upload-tracker";
 import { VisitSubmitButton } from "./components/visit-submit-button";
+import { useVisitDraftAction } from "./components/visit-draft";
 
 import {
 	saveCambio220Action,
@@ -48,7 +49,7 @@ function sectionFieldClass() {
 
 export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 	const [state, formAction, isPending] = useActionState(
-		saveCambio220Action,
+		useVisitDraftAction(saveCambio220Action),
 		initialState,
 	);
 	const { pendingUploads, registerUpload } = useUploadTracker();
@@ -104,7 +105,7 @@ export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 			</UploadTrackerProvider>
 
 			{state.error ? (
-				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+				<p role="alert" className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
 					{state.error}
 				</p>
 			) : null}
