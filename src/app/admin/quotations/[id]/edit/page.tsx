@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { EditQuotationForm } from "@/features/quotations/quotation-form";
 import { requireRole } from "@/features/auth/session";
+import { ArchivedWorkNotice } from "@/features/quotations/archived-work-notice";
 import { getQuotationById } from "@/features/quotations/data";
 
 export default async function EditQuotationPage({
@@ -14,6 +15,22 @@ export default async function EditQuotationPage({
 	const { id } = await params;
 
 	const quotation = await getQuotationById(id);
+
+	if (quotation.isArchived) {
+		return (
+			<AppShell
+				role={user.role}
+				title="Cotización archivada"
+				description="La cotización pertenece a un trabajo archivado."
+				email={user.email}
+			>
+				<ArchivedWorkNotice trabajoId={quotation.trabajo_id ?? ""}>
+					Su cotización no se puede editar. Restaura el trabajo para
+					continuar.
+				</ArchivedWorkNotice>
+			</AppShell>
+		);
+	}
 
 	const initialData = {
 		quotation_number: quotation.quotation_number,

@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { AppShell } from "@/components/app-shell";
 import { requireRole } from "@/features/auth/session";
+import { ArchivedWorkNotice } from "@/features/quotations/archived-work-notice";
 import { QuotationStatusBadge } from "@/features/quotations/quotation-status";
 import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -55,11 +56,10 @@ export default async function QuotationDetailPage({
 				description="La cotización pertenece a un trabajo archivado."
 				email={user.email}
 			>
-				<div className="rounded-[26px] border border-amber-200 bg-amber-50 p-8 text-center">
-					<p className="text-sm text-amber-900">
-						Restaura el trabajo desde Trabajos archivados para volver a consultar o descargar esta cotización.
-					</p>
-				</div>
+				<ArchivedWorkNotice trabajoId={quotation.trabajo_id}>
+					Restaura el trabajo para volver a consultar o descargar esta
+					cotización.
+				</ArchivedWorkNotice>
 			</AppShell>
 		);
 	}
