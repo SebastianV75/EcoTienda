@@ -21,8 +21,8 @@ async function loadActions(path, stubs) {
 
 const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
-const { deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
-	['import { generateQuotationNumber } from "./quotation-number";', ""],
+const { createQuotationAction, deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
+	['import { generateQuotationNumber } from "./quotation-number";', "const generateQuotationNumber = async () => 'EcoCotizacion-009';"],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 ]);
 const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/actions.ts", [
@@ -114,7 +114,7 @@ function quotationForm(items) {
 }
 
 /** Solo expone `rpc`: cualquier escritura directa a una tabla hace fallar la prueba. */
-function useRpcClient(response) {
+function setRpcClient(response) {
 	const calls = [];
 	globalThis.__deleteTestClient = {
 		from: (table) => assert.fail(`Acceso directo a ${table}`),
@@ -129,7 +129,7 @@ function useRpcClient(response) {
 const panel = { type: "product", product_name: "Panel", quantity: 2, unit: "pz", unit_price: 10 };
 
 test("editar una cotización guarda datos y productos en una sola llamada atómica", async () => {
-	const calls = useRpcClient({ data: "q1", error: null });
+	const calls = setRpcClient({ data: "q1", error: null });
 	assert.deepEqual(await updateQuotationAction({ error: null }, quotationForm([panel])), {
 		error: null,
 		success: true,
@@ -143,25 +143,61 @@ test("editar una cotización guarda datos y productos en una sola llamada atómi
 });
 
 test("si falla la edición atómica se informa el error", async () => {
-	useRpcClient({ data: null, error: { code: "22023" } });
+	setRpcClient({ data: null, error: { code: "22023" } });
 	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
 	assert.match(result.error, /datos anteriores no cambiaron/);
 	assert.equal(result.success, undefined);
 });
 
 test("si se pierde la respuesta no se afirma que nada cambió", async () => {
-	useRpcClient({ data: null, error: { code: "", message: "TypeError: fetch failed" } });
+	setRpcClient({ data: null, error: { code: "", message: "TypeError: fetch failed" } });
 	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
 	assert.match(result.error, /No se pudo confirmar/);
 	assert.doesNotMatch(result.error, /no cambiaron/);
 });
 
 test("editar no llama a la base si los productos son inválidos", async () => {
-	const calls = useRpcClient({ data: "q1", error: null });
+	const calls = setRpcClient({ data: "q1", error: null });
 	const result = await updateQuotationAction(
 		{ error: null },
 		quotationForm([{ ...panel, quantity: 0 }]),
 	);
 	assert.ok(result.error);
 	assert.equal(calls.length, 0);
+});
+
+function newQuotationForm(items = [panel]) {
+	const form = quotationForm(items);
+	form.delete("quotation_id");
+	return form;
+}
+
+test("crear una cotización guarda datos y productos en una sola llamada atómica", async () => {
+	const calls = setRpcClient({ data: "q9", error: null });
+	assert.deepEqual(await createQuotationAction({ error: null }, newQuotationForm()), {
+		error: null,
+		success: true,
+		quotationId: "q9",
+	});
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].name, "save_quotation_draft");
+	assert.equal(calls[0].params.p_quotation_id, null);
+	assert.equal(calls[0].params.p_quotation_number, "EcoCotizacion-009");
+	assert.equal(calls[0].params.p_status, "draft");
+	assert.equal(calls[0].params.p_items[0].product_name, "Panel");
+});
+
+test("al crear, cada fallo de la base se explica sin afirmar de más", async () => {
+	const cases = [
+		[{ code: "22023", message: "x" }, /No se guardó ningún dato/],
+		[{ code: "", message: "TypeError: fetch failed" }, /No se pudo confirmar/],
+		[{ code: "23505", message: 'violates "quotations_quotation_number_key"' }, /al mismo tiempo/],
+		[{ code: "23505", message: 'violates "quotations_one_per_trabajo_idx"' }, /ya tiene una cotización/],
+	];
+	for (const [error, expected] of cases) {
+		setRpcClient({ data: null, error });
+		const result = await createQuotationAction({ error: null }, newQuotationForm());
+		assert.match(result.error, expected);
+		assert.equal(result.success, undefined);
+	}
 });
