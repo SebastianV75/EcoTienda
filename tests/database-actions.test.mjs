@@ -587,7 +587,11 @@ function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {}, canDe
 			let one = false;
 			const filter = (test) => (filters.push(test), query);
 			const query = {
-				select: () => query,
+				select: (columns) => {
+					// Esa tabla no tiene `id`: pedirlo hace fallar la consulta entera.
+					if (table === "trabajo_sale_stage") assert.doesNotMatch(columns, /\bid\b/);
+					return query;
+				},
 				order: () => query,
 				eq: (column, value) => filter((row) => row[column] === value),
 				is: (column, value) => filter((row) => (row[column] ?? null) === value),

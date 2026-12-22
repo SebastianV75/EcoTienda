@@ -31,7 +31,6 @@ type SaleTrabajoRow = {
 };
 
 type SaleStageRow = {
-	id: string;
 	trabajo_id: string;
 	confirmed_on: string | null;
 	agreed_amount: number | null;
@@ -71,7 +70,7 @@ export const getSales = cache(
 					supabase
 						.from("trabajo_sale_stage")
 						.select(
-							"id, trabajo_id, confirmed_on, agreed_amount, completed_at, notes",
+							"trabajo_id, confirmed_on, agreed_amount, completed_at, notes",
 						)
 						.in("trabajo_id", trabajoIds),
 					supabase
@@ -116,7 +115,7 @@ export const getSales = cache(
 			const savedAmount = Number(saleStage?.agreed_amount ?? 0);
 
 			return {
-				id: saleStage?.id || row.id,
+				id: row.id,
 				trabajo_id: row.id,
 				client_name: row.intake_name || "Sin nombre",
 				intake_address_text: row.intake_address_text || null,
