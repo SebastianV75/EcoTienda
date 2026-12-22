@@ -129,7 +129,7 @@ export async function confirmQuotationAction(
 	// Obtener el total de la cotización
 	const { data: quotation, error: quotationFetchError } = await supabase
 		.from("quotations")
-		.select("id, subtotal, status")
+		.select("id, subtotal, status, supplier_name")
 		.eq("id", quotationId)
 		.eq("trabajo_id", trabajoId)
 		.single();
@@ -140,6 +140,14 @@ export async function confirmQuotationAction(
 			quotationFetchError,
 		);
 		return { error: "No se pudo obtener la cotización." };
+	}
+
+	// La cotización automática de una visita nace sin proveedor.
+	if (!quotation.supplier_name?.trim()) {
+		return {
+			error:
+				"Falta el proveedor. Edita la cotización y complétalo antes de confirmarla.",
+		};
 	}
 
 	const { data: quotationItems, error: quotationItemsError } = await supabase
