@@ -1,3 +1,4 @@
+import { getBusinessToday } from "@/lib/business-date";
 import type { AgendaItem } from "@/types/agenda";
 
 export type CalendarDay = {
@@ -31,11 +32,8 @@ export function toIsoDate(date: Date) {
 
 export function parseMonthParam(monthParam?: string | null) {
 	if (!monthParam) {
-		const today = new Date();
-		return {
-			year: today.getUTCFullYear(),
-			month: today.getUTCMonth() + 1,
-		};
+		const [year, month] = getBusinessToday().split("-").map(Number);
+		return { year, month };
 	}
 
 	const match = /^(\d{4})-(\d{2})$/.exec(monthParam.trim());
@@ -57,7 +55,7 @@ export function buildMonthGrid(year: number, month: number): CalendarDay[] {
 	const firstDay = toUtcDate(year, month - 1, 1);
 	const firstWeekday = firstDay.getUTCDay();
 	const gridStart = toUtcDate(year, month - 1, 1 - firstWeekday);
-	const todayIso = toIsoDate(new Date());
+	const todayIso = getBusinessToday();
 
 	return Array.from({ length: CALENDAR_GRID_CELLS }, (_, index) => {
 		const date = toUtcDate(

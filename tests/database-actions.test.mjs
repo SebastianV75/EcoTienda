@@ -21,7 +21,7 @@ async function loadActions(path, stubs) {
 
 const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
-const { createQuotationAction, deleteQuotationAction, saveDraftAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
+const { confirmQuotationAction, createQuotationAction, deleteQuotationAction, saveDraftAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
 	['import { generateQuotationNumber } from "./quotation-number";', "const generateQuotationNumber = async () => 'EcoCotizacion-009';"],
 	['"./quotation-version"', moduleUrl("../src/features/quotations/quotation-version.ts")],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
@@ -248,6 +248,7 @@ test("si dos personas abren la misma cotización, la segunda no pisa a la primer
 	const second = await updateQuotationAction({ error: null }, quotationForm([panel]));
 	assert.equal(second.success, undefined);
 	assert.equal(second.conflictVersion, first.version);
+	assert.match(second.error, /cambió/, "una pestaña abierta antes de esta versión también debe avisar");
 	assert.equal(calls.length, 1, "el segundo guardado no debe escribir");
 
 	const autosave = await saveDraftAction(draft("v1"));
@@ -283,4 +284,38 @@ test("editar una cotización borrada lo dice y no escribe", async () => {
 	const result = await updateQuotationAction({ error: null }, quotationForm([panel]));
 	assert.match(result.error, /ya no existe/);
 	assert.equal(calls.length, 0);
+});
+
+test("una venta confirmada en la noche queda con el día del negocio", async (t) => {
+	// 31 de diciembre, 20:30 en Chihuahua: en UTC ya es 1 de enero.
+	t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T02:30:00Z") });
+	const rows = {
+		quotations: { data: { id: "q1", subtotal: 20, status: "sent" }, count: 1 },
+		quotation_items: { data: [{ amount: 20 }] },
+		trabajos: { data: { current_stage: "cotizacion", visita_completed_at: "2026-12-30T18:00:00Z" }, count: 1 },
+	};
+	const sales = [];
+	globalThis.__deleteTestClient = {
+		from(table) {
+			const query = {
+				select: () => query,
+				eq: () => query,
+				single: () => query,
+				update: () => query,
+				upsert(values) {
+					sales.push(values);
+					return query;
+				},
+				then: (resolve, reject) =>
+					Promise.resolve({ data: null, error: null, ...rows[table] }).then(resolve, reject),
+			};
+			return query;
+		},
+	};
+	const form = new FormData();
+	form.set("quotation_id", "q1");
+	form.set("trabajo_id", "t1");
+	assert.equal((await confirmQuotationAction({ error: null }, form))?.error ?? null, null);
+	assert.equal(sales.length, 1);
+	assert.equal(sales[0].confirmed_on, "2026-12-31");
 });

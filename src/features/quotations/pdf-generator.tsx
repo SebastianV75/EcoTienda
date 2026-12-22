@@ -14,6 +14,7 @@ import type {
 	QuotationItem,
 	CompanySettings,
 } from "@/types/quotation";
+import { formatDisplayDate, parseDisplayDate } from "@/lib/date-utils";
 
 const COLORS = {
 	brandDeep: rgb(0.051, 0.31, 0.18),
@@ -44,15 +45,7 @@ type TextOptions = {
 };
 
 function formatDate(dateString: string | null | undefined): string {
-	if (!dateString) return "N/A";
-	const date = new Date(dateString);
-	if (Number.isNaN(date.getTime())) return "N/A";
-	return new Intl.DateTimeFormat("es-MX", {
-		day: "2-digit",
-		month: "2-digit",
-		year: "numeric",
-		timeZone: "UTC",
-	}).format(date);
+	return parseDisplayDate(dateString) ? formatDisplayDate(dateString) : "N/A";
 }
 
 function extractClientName(project: string | null | undefined): string {
@@ -364,7 +357,7 @@ export async function generateQuotationPDF(
 	});
 	drawWrappedText(
 		page,
-		`Cotización válida hasta: ${formatDate(quotation.order_deadline)}\nPreparada por: ${company.contact_name}`,
+		`Cotización válida hasta: ${formatDate(quotation.order_deadline?.slice(0, 10))}\nPreparada por: ${company.contact_name}`,
 		{
 			x: 300,
 			y,

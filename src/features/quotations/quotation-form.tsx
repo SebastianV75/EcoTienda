@@ -75,6 +75,8 @@ export function EditQuotationForm({
 	},
 }: EditQuotationFormProps) {
 	const isEditing = !!initialData.quotation_number;
+	// El cliente solo se escribe si faltaba al abrir; guardar no debe bloquearlo.
+	const [lockedProject] = useState(initialData.project);
 
 	const [enqueueSave] = useState(() =>
 		createQuotationSaveQueue({
@@ -124,6 +126,7 @@ export function EditQuotationForm({
 	const [isSaving, setIsSaving] = useState(false);
 	const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 	const hasChangesRef = useRef(false);
+	const draftSavedRef = useRef(false);
 	const itemsRef = useRef(items);
 
 	// Estado controlado para todos los campos del formulario
@@ -187,8 +190,7 @@ export function EditQuotationForm({
 				}
 				setLastSaved(new Date());
 				setDraftError(null);
-				// Al volver a esta página, el navegador no debe reabrir los datos previos.
-				if (isEditing) router.refresh();
+				draftSavedRef.current = true;
 			} else if (result.conflictVersion && quotationId) {
 				updateConflict({ quotationId, version: result.conflictVersion });
 				setDraftError(null);
@@ -225,7 +227,7 @@ export function EditQuotationForm({
 	}
 
 	function discardMine() {
-		if (!conflict) return;
+		if (!conflict || !window.confirm("¿Descartar tus cambios sin guardar?")) return;
 		hasChangesRef.current = false;
 		window.location.assign(`/admin/quotations/${conflict.quotationId}/edit`);
 	}
@@ -248,6 +250,33 @@ export function EditQuotationForm({
 		window.addEventListener("beforeunload", handleBeforeUnload);
 		return () => window.removeEventListener("beforeunload", handleBeforeUnload);
 	}, [enqueueSave]);
+
+	// `beforeunload` no cubre los enlaces internos, y con un conflicto el
+	// autoguardado está detenido.
+	useEffect(() => {
+		if (!conflict) return;
+		const confirmLeave = (event: MouseEvent) => {
+			const link = (event.target as Element).closest?.("a[href]");
+			if (!link || link.getAttribute("target") === "_blank") return;
+			if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+			if (!window.confirm("Tus últimos cambios no se han guardado. ¿Salir de todos modos?")) {
+				event.preventDefault();
+				event.stopPropagation();
+			} else {
+				hasChangesRef.current = false;
+			}
+		};
+		document.addEventListener("click", confirmLeave, true);
+		return () => document.removeEventListener("click", confirmLeave, true);
+	}, [conflict]);
+
+	// Al volver a esta página, el navegador no debe reabrir los datos previos. Se
+	// hace al salir: si la recarga falla, no se lleva lo que se está escribiendo.
+	useEffect(() => {
+		return () => {
+			if (draftSavedRef.current) router.refresh();
+		};
+	}, [router]);
 
 	useEffect(() => {
 		return () => {
@@ -359,7 +388,7 @@ export function EditQuotationForm({
 					quotationNumber={initialData.quotation_number}
 					status={formData.status}
 					orderDeadline={formData.order_deadline}
-					project={initialData.project}
+					project={lockedProject}
 					isEditing={isEditing}
 					onFieldChange={updateField}
 				/>
@@ -465,13 +494,13 @@ export function EditQuotationForm({
 					value={formData.expected_delivery}
 				/>
 
-				{state.error ? (
+				{state.error && !state.conflictVersion ? (
 					<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
 						{state.error}
 					</p>
 				) : null}
 
-				{state.success && !isPending ? (
+				{state.success && !isPending && !conflict ? (
 					<p
 						role="status"
 						className="rounded-[18px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
@@ -484,6 +513,8 @@ export function EditQuotationForm({
 
 				{conflict ? (
 					<QuotationConflictNotice
+						// Otro cambio posterior se anuncia de nuevo.
+						key={conflict.version}
 						quotationId={conflict.quotationId}
 						disabled={isPending}
 						onOverwrite={overwriteWithMine}

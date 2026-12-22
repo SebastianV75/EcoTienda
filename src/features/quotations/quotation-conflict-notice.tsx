@@ -18,12 +18,12 @@ export function QuotationConflictNotice({
 	return createPortal(
 		<section
 			role="alert"
-			className="fixed inset-x-4 bottom-24 z-40 rounded-[22px] border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-900 shadow-lg lg:bottom-6 lg:left-auto lg:right-6 lg:max-w-lg"
+			className="fixed inset-x-4 bottom-24 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-[22px] border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-900 shadow-lg lg:bottom-6 lg:left-auto lg:right-6 lg:max-w-lg"
 		>
 			<p className="font-semibold">Esta cotización cambió desde que la abriste</p>
 			<p className="mt-1">
 				Tus últimos cambios siguen en esta pantalla, pero no se han guardado para
-				no borrar los de otra persona. Compara con la versión actual y elige cuál
+				no borrar lo que ya está en ella. Compara con la versión actual y elige cuál
 				conservar.
 			</p>
 			<div className="mt-3 flex flex-wrap gap-2">

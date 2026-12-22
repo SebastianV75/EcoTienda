@@ -8,11 +8,13 @@ import {
 	projectStageBadgeClasses,
 	projectStageLabels,
 } from "@/types/project";
+import { BUSINESS_TIME_ZONE } from "@/lib/business-date";
 
 const dateFormatter = new Intl.DateTimeFormat("es-MX", {
 	day: "numeric",
 	month: "short",
 	year: "numeric",
+	timeZone: BUSINESS_TIME_ZONE,
 });
 
 function formatDate(value: string | null) {

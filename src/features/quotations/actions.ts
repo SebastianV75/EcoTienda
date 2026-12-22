@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getBusinessToday } from "@/lib/business-date";
 import { requireRole } from "@/features/auth/session";
 import { generateQuotationNumber } from "./quotation-number";
 import {
@@ -29,6 +30,11 @@ export type DraftSaveState = {
 	error?: string;
 	conflictVersion?: string;
 };
+
+// El formulario lo sustituye por un aviso con opciones; el texto cubre las
+// pestañas abiertas con una versión anterior de la app.
+const CONFLICT_ERROR =
+	"La cotización cambió desde que la abriste, así que no se guardó. Copia tus cambios, recarga la página y vuelve a intentarlo.";
 
 const MISSING_QUOTATION_ERROR =
 	"Esta cotización ya no existe o no se puede editar. Copia lo que necesites antes de salir de esta pantalla.";
@@ -235,7 +241,7 @@ export async function confirmQuotationAction(
 	if (!returnToTrabajo) {
 		// La confirmación desde el listado también crea la entrada de venta.
 		// Desde la vista del trabajo solo se avanza a Venta para mostrar su formulario.
-		const today = new Date().toISOString().split("T")[0];
+		const today = getBusinessToday();
 		const { error: saleStageError } = await supabase
 			.from("trabajo_sale_stage")
 			.upsert(
@@ -454,7 +460,11 @@ export async function updateQuotationAction(
 		getString(formData, "version"),
 	);
 	if (claim.status === "conflict") {
-		return { error: null, quotationId, conflictVersion: claim.version };
+		return {
+			error: CONFLICT_ERROR,
+			quotationId,
+			conflictVersion: claim.version,
+		};
 	}
 	if (claim.status === "missing") return { error: MISSING_QUOTATION_ERROR };
 	if (claim.status === "error") {
@@ -593,6 +603,7 @@ export async function saveDraftAction(data: {
 			return {
 				success: false,
 				quotationId: data.quotationId,
+				error: CONFLICT_ERROR,
 				conflictVersion: claim.version,
 			};
 		}
