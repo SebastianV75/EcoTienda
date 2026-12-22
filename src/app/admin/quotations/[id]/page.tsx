@@ -78,7 +78,7 @@ export default async function QuotationDetailPage({
 	const overviewCards = [
 		{
 			label: "Proveedor",
-			value: quotationData.supplier_name,
+			value: quotationData.supplier_name || "Pendiente",
 		},
 		{
 			label: "Proyecto",
@@ -148,7 +148,7 @@ export default async function QuotationDetailPage({
 									{quotationData.quotation_number ?? "Sin número"}
 								</h1>
 								<p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">
-									{quotationData.supplier_name}
+									{quotationData.supplier_name || "Proveedor pendiente"}
 									{quotationData.project ? ` · ${quotationData.project}` : ""}
 								</p>
 							</div>

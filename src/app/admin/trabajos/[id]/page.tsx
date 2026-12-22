@@ -14,7 +14,11 @@ import {
 import { composeTrabajoDocumentDefaults } from "@/features/trabajos/defaults";
 import { DescargablesCompletionForm } from "@/features/trabajos/descargables-completion-form";
 import { CotizacionForm } from "@/features/trabajos/cotizacion-form";
-import { isTrabajoDescargablesReady } from "@/features/trabajos/rules";
+import {
+	isTrabajoDescargablesReady,
+	needsVisitQuotation,
+} from "@/features/trabajos/rules";
+import { VisitQuotationRetry } from "@/features/trabajos/components/visit-quotation-notice";
 import { getTrabajoDocumentById } from "@/features/trabajos/data";
 import { getQuotationByTrabajoId } from "@/features/quotations/data";
 import { DeleteTrabajoButton } from "@/features/trabajos/delete-trabajo-button";
@@ -592,15 +596,18 @@ export default async function TrabajoDetailPage({
 										Cotización pendiente de crear
 									</p>
 									<p className="mt-1 text-sm leading-6 text-amber-800">
-										Las cotizaciones nuevas se gestionan desde el módulo de
-										Cotizaciones para mantener un solo registro, PDF y estado.
+										La visita está guardada. Puedes generar la cotización con sus
+										datos o crearla desde cero.
 									</p>
 								</div>
+								{needsVisitQuotation(trabajo) ? (
+									<VisitQuotationRetry trabajoId={trabajo.id} />
+								) : null}
 								<Link
 									href={`/admin/quotations/new?trabajoId=${encodeURIComponent(trabajo.id)}`}
-									className="ui-primary-action w-full justify-center sm:w-auto"
+									className="ui-secondary-action w-full justify-center sm:w-auto"
 								>
-									Crear cotización vinculada
+									Crear cotización desde cero
 								</Link>
 							</div>
 						) : isCotizacionEditable ? (

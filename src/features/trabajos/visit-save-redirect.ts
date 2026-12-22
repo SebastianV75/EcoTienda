@@ -12,7 +12,8 @@ export function getVisitSaveRedirectPath({
 	if (role === "admin") {
 		return quotationId
 			? `/admin/quotations/${quotationId}/edit`
-			: `/admin/trabajos/${trabajoId}`;
+			: // El hub avisa que falta la cotización y permite reintentar.
+				`/admin/visits/${trabajoId}`;
 	}
 
 	return `/admin/visits/${trabajoId}`;

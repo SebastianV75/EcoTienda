@@ -156,7 +156,7 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
 									{quotation.quotation_number ?? "Sin número"}
 								</h3>
 								<p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">
-									{quotation.supplier_name}
+									{quotation.supplier_name || "Proveedor pendiente"}
 									{quotation.project ? ` · ${quotation.project}` : ""}
 								</p>
 							</div>

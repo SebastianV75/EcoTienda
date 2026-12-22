@@ -338,6 +338,13 @@ function TrabajoCard({
 						</svg>
 						Iniciar visita
 					</Link>
+				) : trabajo.current_stage === "cotizacion" ? (
+					<Link
+						href={`/admin/visits/${trabajo.id}`}
+						className="ui-secondary-action min-h-11"
+					>
+						Ver visita y cotización
+					</Link>
 				) : (
 					<div className="flex items-center justify-center gap-2 rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--muted)]">
 						<svg
