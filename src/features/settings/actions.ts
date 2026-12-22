@@ -105,12 +105,16 @@ export async function updateCompanySettingsAction(
 		};
 	}
 
-	const { error: updateError } = await supabase
+	const { error: updateError, count } = await supabase
 		.from("company_settings")
-		.update({ ...values, updated_at: new Date().toISOString() })
+		.update(
+			{ ...values, updated_at: new Date().toISOString() },
+			{ count: "exact" },
+		)
 		.eq("id", rows[0].id);
 
-	if (updateError) {
+	// Si la base no permite la edición, no da error: solo no cambia ninguna fila.
+	if (updateError || count !== 1) {
 		return {
 			error: "No se pudieron guardar los datos de la empresa.",
 			success: false,
