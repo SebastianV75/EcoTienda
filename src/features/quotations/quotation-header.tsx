@@ -8,6 +8,9 @@ type QuotationHeaderProps = {
 	orderDeadline?: string | null;
 	project?: string | null;
 	isEditing?: boolean;
+	canAccept: boolean;
+	/** Ya estaba aceptada en $0 al abrirla: se puede seguir editando. */
+	wasAcceptedAtZero?: boolean;
 	onFieldChange?: (field: string, value: string) => void;
 };
 
@@ -17,8 +20,13 @@ export function QuotationHeader({
 	orderDeadline,
 	project,
 	isEditing,
+	canAccept,
+	wasAcceptedAtZero,
 	onFieldChange,
 }: QuotationHeaderProps) {
+	const isAccepted = status === "accepted";
+	const showZeroTotalNote = !canAccept && !(isAccepted && wasAcceptedAtZero);
+
 	return (
 		<section className="rounded-[28px] border border-[var(--border-soft)] bg-white p-6 shadow-sm sm:p-7">
 			<div className="space-y-5">
@@ -65,13 +73,33 @@ export function QuotationHeader({
 							name="status"
 							value={status ?? "draft"}
 							onChange={(e) => onFieldChange?.("status", e.target.value)}
+							aria-describedby={showZeroTotalNote ? "status-reason" : undefined}
 							className="w-full rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300"
 						>
 							<option value="draft">Borrador</option>
 							<option value="sent">Enviada</option>
-							<option value="accepted">Aceptada</option>
+							<option
+								value="accepted"
+								disabled={!canAccept && !isAccepted}
+							>
+								Aceptada
+							</option>
 							<option value="rejected">Rechazada</option>
 						</select>
+						{showZeroTotalNote ? (
+							<p
+								id="status-reason"
+								className={
+									isAccepted
+										? "text-sm text-amber-800"
+										: "text-xs text-[var(--muted)]"
+								}
+							>
+								{isAccepted
+									? "No se guardarán los cambios mientras esté aceptada con total de $0. Agrega un precio o cambia el estado."
+									: "Una cotización con total de $0 se puede guardar, pero no aceptar."}
+							</p>
+						) : null}
 					</div>
 
 					<div className="space-y-2.5">

@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 
 import { requireRole } from "@/features/auth/session";
 import { getArchivedWorkError } from "@/features/quotations/archived-work";
+import {
+	ZERO_AMOUNT_ERROR,
+	ZERO_TOTAL_ERROR,
+	hasPositiveTotal,
+} from "@/features/quotations/quotation-confirmation";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -99,6 +104,10 @@ function validateCotizacionInput(formData: FormData): ValidCotizacionInput {
 		rpu: values.rpu,
 		completed_at: new Date().toISOString(),
 	};
+
+	if (!hasPositiveTotal(values.amount)) {
+		return { error: ZERO_AMOUNT_ERROR, values: null };
+	}
 
 	if (!isTrabajoQuotationStageComplete(stagePayload)) {
 		return {
@@ -436,6 +445,22 @@ export async function saveTrabajoCotizacionAction(
 				"La visita debe estar completada y el trabajo debe estar en la etapa de Cotización.",
 			success: null,
 		};
+	}
+
+	const { data: linkedQuotation, error: linkedQuotationError } = await supabase
+		.from("quotations")
+		.select("total")
+		.eq("trabajo_id", result.values.trabajo_id)
+		.maybeSingle();
+
+	if (linkedQuotationError) {
+		return {
+			error: "No se pudo validar el total de la cotización.",
+			success: null,
+		};
+	}
+	if (linkedQuotation && !hasPositiveTotal(Number(linkedQuotation.total))) {
+		return { error: ZERO_TOTAL_ERROR, success: null };
 	}
 
 	const { error: cotizacionError } = await supabase

@@ -26,6 +26,7 @@ const { confirmQuotationAction, createQuotationAction, deleteQuotationAction, sa
 	['"./archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['"./quotation-version"', moduleUrl("../src/features/quotations/quotation-version.ts")],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
+	['"./quotation-confirmation"', moduleUrl("../src/features/quotations/quotation-confirmation.ts")],
 ]);
 const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/actions.ts", [
 	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
@@ -33,7 +34,8 @@ const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/acti
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
 ]);
 
-const { saveTrabajoVentaAction } = await loadActions("../src/features/trabajos/trabajo-stage-actions.ts", [
+const { saveTrabajoCotizacionAction, saveTrabajoVentaAction } = await loadActions("../src/features/trabajos/trabajo-stage-actions.ts", [
+	['"@/features/quotations/quotation-confirmation"', moduleUrl("../src/features/quotations/quotation-confirmation.ts")],
 	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
 	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
@@ -147,7 +149,7 @@ function quotationForm(items) {
  * Una cotización en memoria con su versión, que cambia en cada escritura. Los
  * datos y productos solo se pueden guardar con `rpc`.
  */
-function setRpcClient(response, { exists = true, archived = false } = {}) {
+function setRpcClient(response, { exists = true, archived = false, saved = {} } = {}) {
 	const calls = [];
 	let version = 1;
 	calls.version = () => `v${version}`;
@@ -181,7 +183,7 @@ function setRpcClient(response, { exists = true, archived = false } = {}) {
 						exists && (!filters.updated_at || filters.updated_at === `v${version}`);
 					if (matches && isUpdate) version++;
 					return {
-						data: matches ? { updated_at: `v${version}`, trabajo: { status } } : null,
+						data: matches ? { updated_at: `v${version}`, trabajo: { status }, ...saved } : null,
 						error: null,
 					};
 				},
@@ -387,4 +389,120 @@ test("una venta confirmada en la noche queda con el día del negocio", async (t)
 	rows.quotations.data.supplier_name = "";
 	assert.match((await confirmQuotationAction({ error: null }, form)).error, /Falta el proveedor/);
 	assert.equal(sales.length, 1);
+});
+
+/** Cliente para confirmar: `writes` guarda cada tabla que se intenta modificar. */
+function setConfirmClient(rows, { changedMeanwhile = false } = {}) {
+	const writes = [];
+	globalThis.__deleteTestClient = {
+		from(table) {
+			let update = false;
+			const filters = {};
+			const query = {
+				select: () => query,
+				eq: (column, value) => ((filters[column] = value), query),
+				single: () => query,
+				maybeSingle: () => query,
+				update(values) {
+					update = true;
+					writes.push([table, values]);
+					return query;
+				},
+				upsert(values) {
+					writes.push([table, values]);
+					return query;
+				},
+				then: (resolve, reject) =>
+					Promise.resolve({
+						error: null,
+						...rows[table],
+						// Otra persona la guardó después de leerla: solo importa si se comprueba la versión.
+						count: update && changedMeanwhile && filters.updated_at === "v1" ? 0 : 1,
+					}).then(resolve, reject),
+			};
+			return query;
+		},
+	};
+	return writes;
+}
+
+const confirmable = (items, quotation = {}) => ({
+	quotations: { data: { id: "q1", subtotal: 0, total: 0, status: "draft", supplier_name: "Solar MX", updated_at: "v1", ...quotation } },
+	quotation_items: { data: items },
+	trabajos: { data: { status: "open", current_stage: "cotizacion", visita_completed_at: "2026-12-01" } },
+});
+
+function confirmForm() {
+	const form = new FormData();
+	form.set("quotation_id", "q1");
+	form.set("trabajo_id", "t1");
+	return form;
+}
+
+test("una cotización de $0 no se confirma y no cambia nada", async () => {
+	for (const items of [[], [{ amount: 0 }], [{ amount: "0.00" }, { amount: 0 }]]) {
+		const writes = setConfirmClient(confirmable(items));
+		assert.match((await confirmQuotationAction({ error: null }, confirmForm())).error, /total de \$0/);
+		assert.deepEqual(writes, []);
+	}
+	// Las antiguas pueden tener subtotal y ningún producto.
+	setConfirmClient(confirmable([], { subtotal: 5000 }));
+	assert.equal((await confirmQuotationAction({ error: null }, confirmForm()))?.error ?? null, null);
+
+	const writes = setConfirmClient(confirmable([{ amount: 0.01 }]));
+	assert.equal((await confirmQuotationAction({ error: null }, confirmForm()))?.error ?? null, null);
+	assert.deepEqual(writes[0], ["quotations", { status: "accepted" }]);
+});
+
+test("si la cotización cambia mientras se confirma, no avanza", async () => {
+	const writes = setConfirmClient(confirmable([{ amount: 20 }]), { changedMeanwhile: true });
+	assert.match((await confirmQuotationAction({ error: null }, confirmForm())).error, /cambió mientras/);
+	assert.deepEqual(writes.map(([table]) => table), ["quotations"]);
+});
+
+test("el formulario no acepta una cotización de $0, pero sí guarda su borrador", async () => {
+	const free = { ...panel, unit_price: 0 };
+	const save = (status, items) => {
+		const form = quotationForm(items);
+		form.set("status", status);
+		return updateQuotationAction({ error: null }, form);
+	};
+	for (const items of [[], [free], [{ ...panel, quantity: 1, unit_price: 0.004 }]]) {
+		const calls = setRpcClient({ data: "q1", error: null }, { saved: { status: "draft", total: 0 } });
+		assert.match((await save("accepted", items)).error, /total de \$0/);
+		assert.match((await saveDraftAction({ ...draft("v1"), status: "accepted", items })).error, /total de \$0/);
+		assert.equal(calls.length, 0);
+		assert.equal(calls.version(), "v1", "tampoco debe reservar la versión");
+		for (const status of ["draft", "sent"]) {
+			setRpcClient({ data: "q1", error: null });
+			assert.equal((await save(status, items)).success, true);
+		}
+	}
+	setRpcClient({ data: "q1", error: null }, { saved: { status: "draft", total: 0 } });
+	assert.equal((await save("accepted", [panel])).success, true);
+});
+
+test("una cotización ya aceptada: la de $0 se puede editar, la que tenía total no baja a $0", async () => {
+	const accepted = { ...draft("v1"), status: "accepted", items: [] };
+	setRpcClient({ data: "q1", error: null }, { saved: { status: "accepted", total: 0 } });
+	assert.equal((await saveDraftAction(accepted)).success, true);
+	const calls = setRpcClient({ data: "q1", error: null }, { saved: { status: "accepted", total: "20.00" } });
+	assert.match((await saveDraftAction(accepted)).error, /total de \$0/);
+	assert.equal(calls.length, 0);
+});
+
+test("la etapa de cotización de trabajos antiguos tampoco avanza con $0", async () => {
+	const writes = setConfirmClient(confirmable([]));
+	const form = new FormData();
+	for (const key of ["scope_summary", "terms_and_conditions", "outcome", "quotation_type", "rfc", "rpu"]) form.set(key, "x");
+	form.set("trabajo_id", "t1");
+	form.set("amount", "0");
+	assert.match((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, /monto mayor a \$0/);
+	// Con una cotización vinculada en $0 no basta con escribir otro monto.
+	form.set("amount", "500");
+	assert.match((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, /total de \$0/);
+	assert.deepEqual(writes, []);
+
+	setConfirmClient({ ...confirmable([]), quotations: { data: null } });
+	assert.equal((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, null);
 });
