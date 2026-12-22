@@ -7,6 +7,10 @@ import { ActionButton } from "@/components/ui/action-button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { StatusFeedback } from "@/components/ui/status-feedback";
+import {
+	ZERO_SALE_QUOTATION_ERROR,
+	hasPositiveTotal,
+} from "@/features/quotations/quotation-confirmation";
 import { formatDisplayDate } from "@/lib/date-utils";
 import type { SaleListItem } from "./data";
 import {
@@ -50,6 +54,10 @@ export function SaleCard({ sale }: SaleCardProps) {
 		error: null,
 		success: null,
 	});
+
+	const isZeroTotal =
+		sale.quotation_total !== null && !hasPositiveTotal(sale.quotation_total);
+	const reasonId = `sale-reason-${sale.trabajo_id}`;
 
 	const formatCurrency = (amount: number) => {
 		return new Intl.NumberFormat("es-MX", {
@@ -259,28 +267,39 @@ export function SaleCard({ sale }: SaleCardProps) {
 				{/* Action buttons */}
 				{!sale.completed ? (
 					<div className="flex flex-col gap-2 sm:flex-row">
-						<ActionButton
-							type="button"
-							onClick={handleConfirmSale}
-							disabled={isPending}
-							pendingLabel="Procesando…"
-							className="ui-primary-action flex-1 justify-center"
-						>
-							<svg
-								className="h-5 w-5"
-								fill="none"
-								viewBox="0 0 24 24"
-								stroke="currentColor"
-								strokeWidth="2"
+						{isZeroTotal ? (
+							<button
+								type="button"
+								disabled
+								aria-describedby={reasonId}
+								className="ui-primary-action flex-1 cursor-not-allowed justify-center opacity-60"
 							>
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									d="M5 13l4 4L19 7"
-								/>
-							</svg>
-							{isPending ? "Procesando..." : "Venta realizada"}
-						</ActionButton>
+								Venta realizada
+							</button>
+						) : (
+							<ActionButton
+								type="button"
+								onClick={handleConfirmSale}
+								disabled={isPending}
+								pendingLabel="Procesando…"
+								className="ui-primary-action flex-1 justify-center"
+							>
+								<svg
+									className="h-5 w-5"
+									fill="none"
+									viewBox="0 0 24 24"
+									stroke="currentColor"
+									strokeWidth="2"
+								>
+									<path
+										strokeLinecap="round"
+										strokeLinejoin="round"
+										d="M5 13l4 4L19 7"
+									/>
+								</svg>
+								{isPending ? "Procesando..." : "Venta realizada"}
+							</ActionButton>
+						)}
 						<ActionButton
 							type="button"
 							onClick={handleMarkAsLost}
@@ -327,6 +346,11 @@ export function SaleCard({ sale }: SaleCardProps) {
 				)}
 
 				{/* Messages */}
+				{!sale.completed && isZeroTotal && (
+					<p id={reasonId} className="text-sm text-amber-800">
+						{ZERO_SALE_QUOTATION_ERROR}
+					</p>
+				)}
 				{state.error && (
 					<StatusFeedback variant="warning">{state.error}</StatusFeedback>
 				)}

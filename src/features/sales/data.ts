@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type SaleListItem = {
@@ -11,6 +12,8 @@ export type SaleListItem = {
 	quotation_number: string | null;
 	quotation_id: string | null;
 	quotation_amount: number;
+	/** Total actual de la cotización; `null` si el trabajo no tiene. */
+	quotation_total: number | null;
 	confirmed_on: string | null;
 	completed: boolean;
 };
@@ -68,7 +71,9 @@ export const getSales = cache(
 						.in("trabajo_id", trabajoIds),
 					supabase
 						.from("quotations")
-						.select("id, trabajo_id, quotation_number, total")
+						.select(
+							"id, trabajo_id, quotation_number, subtotal, items:quotation_items(amount)",
+						)
 						.in("trabajo_id", trabajoIds),
 				]);
 
@@ -78,7 +83,17 @@ export const getSales = cache(
 
 			for (const quotation of quotationsData ?? []) {
 				if (quotation.trabajo_id) {
-					quotationByTrabajoId.set(quotation.trabajo_id, quotation);
+					const { total } = calculateQuotationTotals(
+						(quotation.items ?? []).map((item) => ({
+							amount: Number(item.amount),
+						})),
+						Number(quotation.subtotal),
+					);
+					quotationByTrabajoId.set(quotation.trabajo_id, {
+						id: quotation.id,
+						quotation_number: quotation.quotation_number,
+						total,
+					});
 				}
 			}
 		}
@@ -97,6 +112,7 @@ export const getSales = cache(
 				quotation_number: quotation?.quotation_number || null,
 				quotation_id: quotation?.id || null,
 				quotation_amount: saleStage?.agreed_amount || quotation?.total || 0,
+				quotation_total: quotation?.total ?? null,
 				confirmed_on: saleStage?.confirmed_on || null,
 				completed: Boolean(saleStage?.completed_at),
 			};

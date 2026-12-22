@@ -36,14 +36,17 @@ const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/acti
 
 const { saveTrabajoCotizacionAction, saveTrabajoVentaAction } = await loadActions("../src/features/trabajos/trabajo-stage-actions.ts", [
 	['"@/features/quotations/quotation-confirmation"', moduleUrl("../src/features/quotations/quotation-confirmation.ts")],
+	['"@/features/quotations/quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
 	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
 ]);
-const { markSaleAsLostAction } = await loadActions("../src/features/sales/actions.ts", [
+const { confirmSaleAction, markSaleAsLostAction } = await loadActions("../src/features/sales/actions.ts", [
 	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
-	['import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";', ""],
+	['import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";', "const saveTrabajoVentaAction = (...args) => globalThis.__saveTrabajoVentaAction(...args);"],
 ]);
+
+globalThis.__saveTrabajoVentaAction = saveTrabajoVentaAction;
 
 /** `respond(table, operation)` devuelve lo mismo que PostgREST: sin `count` si no se pide. */
 function useClient(respond) {
@@ -506,3 +509,46 @@ test("la etapa de cotización de trabajos antiguos tampoco avanza con $0", async
 	setConfirmClient({ ...confirmable([]), quotations: { data: null } });
 	assert.equal((await saveTrabajoCotizacionAction({ error: null, success: null }, form)).error, null);
 });
+
+/** Un trabajo que ya pasó a venta y cuya cotización se editó después. */
+const sellable = (items, quotation = {}) => ({
+	quotations: { data: { id: "q1", subtotal: 0, total: 0, status: "draft", project: "Ana", terms_and_conditions: "x", items, ...quotation } },
+	trabajos: { data: { id: "t1", status: "open", current_stage: "venta", cotizacion_completed_at: "2026-12-02" } },
+	trabajo_quotation_stage: { data: { trabajo_id: "t1" } },
+});
+
+function saleForm(amount) {
+	const form = confirmForm();
+	form.set("confirmed_on", "2026-12-22");
+	form.set("agreed_amount", amount);
+	return form;
+}
+
+// Las dos pantallas que cierran una venta: el trabajo y la lista de ventas.
+for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista de ventas", confirmSaleAction]]) {
+	test(`desde ${route} no se cierra una venta en $0`, async () => {
+		const state = { error: null, success: null };
+		// La cotización volvió a $0: no basta con escribir otro monto.
+		for (const items of [[], [{ amount: "0.00" }], [{ amount: 0.004 }]]) {
+			const writes = setConfirmClient(sellable(items));
+			assert.match((await close(state, saleForm("500"))).error, /cotización tiene un total de \$0/);
+			assert.deepEqual(writes, []);
+		}
+		for (const amount of ["0", "0.004"]) {
+			const writes = setConfirmClient(sellable([{ amount: 500 }], { total: 500 }));
+			assert.match((await close(state, saleForm(amount))).error, /venta de \$0/);
+			assert.deepEqual(writes, []);
+		}
+	});
+
+	test(`desde ${route} se cierra una venta con total`, async () => {
+		for (const [items, subtotal] of [[[{ amount: "0.01" }], 0.01], [[], 5000]]) {
+			const writes = setConfirmClient(sellable(items, { subtotal, total: subtotal }));
+			const result = await close({ error: null, success: null }, saleForm("0.01"));
+			assert.equal(result.error, null);
+			assert.deepEqual(writes.map(([table]) => table), ["trabajo_quotation_stage", "trabajo_sale_stage", "trabajos"]);
+			assert.equal(writes[1][1].agreed_amount, 0.01);
+			assert.equal(writes[2][1].current_stage, "descargables");
+		}
+	});
+}
