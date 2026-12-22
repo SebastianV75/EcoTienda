@@ -4,6 +4,10 @@ import { useActionState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { Input, Textarea } from "@/components/ui/field";
+import {
+	ZERO_SALE_QUOTATION_ERROR,
+	hasPositiveTotal,
+} from "@/features/quotations/quotation-confirmation";
 import { submitPreservingValues } from "@/lib/form-submit";
 
 import {
@@ -15,6 +19,8 @@ import {
 type VentaFormProps = {
 	trabajoId: string;
 	quotationId: string;
+	/** Total actual de la cotización vinculada, si existe. */
+	quotationTotal?: number;
 	defaultValues?: Partial<VentaFormValues>;
 };
 
@@ -30,12 +36,16 @@ function sectionFieldClass() {
 export function VentaForm({
 	trabajoId,
 	quotationId,
+	quotationTotal,
 	defaultValues = {},
 }: VentaFormProps) {
 	const [state, formAction] = useActionState(
 		saveTrabajoVentaAction,
 		initialState,
 	);
+
+	const isZeroTotal =
+		quotationTotal !== undefined && !hasPositiveTotal(quotationTotal);
 
 	return (
 		<form
@@ -112,8 +122,16 @@ export function VentaForm({
 				</p>
 			) : null}
 
+			{isZeroTotal ? (
+				<p id="sale-zero-total-reason" className="text-sm text-amber-800">
+					{ZERO_SALE_QUOTATION_ERROR}
+				</p>
+			) : null}
+
 			<ActionButton
 				type="submit"
+				disabled={isZeroTotal}
+				aria-describedby={isZeroTotal ? "sale-zero-total-reason" : undefined}
 				pendingLabel="Guardando..."
 				className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[var(--brand-action)] px-5 py-3.5 text-sm font-medium text-white transition duration-200 ease-out hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-70"
 			>

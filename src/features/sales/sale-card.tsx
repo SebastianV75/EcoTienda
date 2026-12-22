@@ -7,6 +7,10 @@ import { ActionButton } from "@/components/ui/action-button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { StatusFeedback } from "@/components/ui/status-feedback";
+import {
+	ZERO_SALE_QUOTATION_ERROR,
+	hasPositiveTotal,
+} from "@/features/quotations/quotation-confirmation";
 import { formatDisplayDate } from "@/lib/date-utils";
 import type { SaleListItem } from "./data";
 import {
@@ -50,6 +54,10 @@ export function SaleCard({ sale }: SaleCardProps) {
 		error: null,
 		success: null,
 	});
+
+	const isZeroTotal =
+		sale.quotation_total !== null && !hasPositiveTotal(sale.quotation_total);
+	const reasonId = `sale-reason-${sale.trabajo_id}`;
 
 	const formatCurrency = (amount: number) => {
 		return new Intl.NumberFormat("es-MX", {
@@ -262,7 +270,8 @@ export function SaleCard({ sale }: SaleCardProps) {
 						<ActionButton
 							type="button"
 							onClick={handleConfirmSale}
-							disabled={isPending}
+							disabled={isPending || isZeroTotal}
+							aria-describedby={isZeroTotal ? reasonId : undefined}
 							pendingLabel="Procesando…"
 							className="ui-primary-action flex-1 justify-center"
 						>
@@ -327,6 +336,11 @@ export function SaleCard({ sale }: SaleCardProps) {
 				)}
 
 				{/* Messages */}
+				{!sale.completed && isZeroTotal && (
+					<p id={reasonId} className="text-sm text-amber-800">
+						{ZERO_SALE_QUOTATION_ERROR}
+					</p>
+				)}
 				{state.error && (
 					<StatusFeedback variant="warning">{state.error}</StatusFeedback>
 				)}

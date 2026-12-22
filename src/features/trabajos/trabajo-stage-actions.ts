@@ -6,9 +6,12 @@ import { requireRole } from "@/features/auth/session";
 import { getArchivedWorkError } from "@/features/quotations/archived-work";
 import {
 	ZERO_AMOUNT_ERROR,
+	ZERO_SALE_AMOUNT_ERROR,
+	ZERO_SALE_QUOTATION_ERROR,
 	ZERO_TOTAL_ERROR,
 	hasPositiveTotal,
 } from "@/features/quotations/quotation-confirmation";
+import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -182,6 +185,10 @@ function validateVentaInput(formData: FormData): ValidVentaInput {
 			error: "La fecha de confirmación debe usar el formato YYYY-MM-DD.",
 			values: null,
 		};
+	}
+
+	if (!hasPositiveTotal(values.agreed_amount)) {
+		return { error: ZERO_SALE_AMOUNT_ERROR, values: null };
 	}
 
 	const stagePayload: VentaStagePayload = {
@@ -581,6 +588,32 @@ export async function saveTrabajoVentaAction(
 		};
 	}
 
+	const { data: canonicalQuotation, error: canonicalQuotationError } =
+		await supabase
+			.from("quotations")
+			.select("id, subtotal, items:quotation_items(amount)")
+			.eq("trabajo_id", trabajoSnapshot.id)
+			.maybeSingle();
+
+	if (canonicalQuotationError || !canonicalQuotation) {
+		return {
+			error: "No existe una cotización canónica válida para guardar la venta.",
+			success: null,
+		};
+	}
+
+	// La cotización pudo volver a borrador y quedar en $0 después de confirmarse.
+	// Se revisa antes de escribir y con el mismo total que muestra la pantalla.
+	const { total: quotationTotal } = calculateQuotationTotals(
+		(canonicalQuotation.items ?? []).map((item) => ({
+			amount: Number(item.amount),
+		})),
+		Number(canonicalQuotation.subtotal),
+	);
+	if (!hasPositiveTotal(quotationTotal)) {
+		return { error: ZERO_SALE_QUOTATION_ERROR, success: null };
+	}
+
 	const quotationStageResult = await ensureTrabajoQuotationStage(
 		supabase,
 		trabajoSnapshot.id,
@@ -597,20 +630,6 @@ export async function saveTrabajoVentaAction(
 		);
 		return {
 			error: "No existe una cotización vinculada válida para guardar la venta.",
-			success: null,
-		};
-	}
-
-	const { data: canonicalQuotation, error: canonicalQuotationError } =
-		await supabase
-			.from("quotations")
-			.select("id")
-			.eq("trabajo_id", trabajoSnapshot.id)
-			.maybeSingle();
-
-	if (canonicalQuotationError || !canonicalQuotation) {
-		return {
-			error: "No existe una cotización canónica válida para guardar la venta.",
 			success: null,
 		};
 	}
