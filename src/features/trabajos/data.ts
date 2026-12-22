@@ -1,6 +1,11 @@
 import { cache } from "react";
 
 import { getBusinessDayStart } from "@/lib/business-date";
+import {
+	getPageRange,
+	isPageOutOfRange,
+	type ListPage,
+} from "@/lib/pagination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { WorkerSummary } from "@/types/worker";
 import type {
@@ -503,127 +508,157 @@ export const getTrabajosForList = cache(
 	async (
 		filters: TrabajoListFilters = {},
 		options: { strictAssignee?: boolean } = {},
-	): Promise<TrabajoListItem[]> => {
-		if (options.strictAssignee && !filters.assignee_worker_id) {
-			return [];
-		}
-		const supabase = await createSupabaseServerClient();
-		let request = supabase
-			.from("trabajos")
-			.select(trabajoListSelect)
-			.neq("status", "archived")
-			.order("created_at", { ascending: false });
+	): Promise<TrabajoListItem[]> =>
+		(await loadTrabajos(filters, options)).items,
+);
 
-		if (filters.stage) {
-			request = request.eq("current_stage", filters.stage);
-		}
-
-		if (filters.status && filters.status !== "archived") {
-			request = request.eq("status", filters.status);
-		}
-
-		if (filters.from) {
-			request = request.gte(
-				"created_at",
-				getBusinessDayStart(filters.from).toISOString(),
-			);
-		}
-
-		if (filters.to) {
-			request = request.lt(
-				"created_at",
-				getBusinessDayStart(filters.to, 1).toISOString(),
-			);
-		}
-
-		if (filters.q) {
-			const normalized = filters.q.trim();
-			if (normalized) {
-				const escaped = escapePostgRESTPattern(normalized);
-				const pattern = `%${escaped}%`;
-				const textConditions = [
-					`intake_address_text.ilike.${pattern}`,
-					`intake_name.ilike.${pattern}`,
-				];
-
-				// UUID regex pattern
-				const uuidPattern =
-					/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-				if (uuidPattern.test(normalized)) {
-					textConditions.unshift(`id.eq.${normalized}`);
-				}
-
-				request = request.or(textConditions.join(","));
-			}
-		}
-
-		if (filters.assignee_worker_id) {
-			const { data: workerRow, error: workerError } = options.strictAssignee
-				? { data: null, error: null }
-				: await supabase
-						.from("workers")
-						.select("full_name")
-						.eq("id", filters.assignee_worker_id)
-						.maybeSingle();
-
-			if (workerError) {
-				throw new Error(
-					`No se pudo resolver el trabajador del filtro. ${workerError.message}`,
-				);
-			}
-
-			let stageRequest = supabase
-				.from("trabajo_agenda_stage")
-				.select("trabajo_id")
-				.eq("assignee_worker_id", filters.assignee_worker_id);
-
-			const legacyAssigneeName = workerRow?.full_name?.trim();
-			if (legacyAssigneeName) {
-				stageRequest = supabase
-					.from("trabajo_agenda_stage")
-					.select("trabajo_id")
-					.or(
-						`assignee_worker_id.eq.${filters.assignee_worker_id},assignee_name.eq.${legacyAssigneeName}`,
-					);
-			}
-
-			const { data: stageRows, error: stageError } = await stageRequest;
-
-			if (stageError) {
-				throw new Error(
-					`No se pudieron filtrar los trabajos por trabajador. ${stageError.message}`,
-				);
-			}
-
-			const trabajoIds = [
-				...new Set((stageRows ?? []).map((row) => row.trabajo_id)),
-			];
-
-			if (trabajoIds.length === 0) {
-				return [];
-			}
-
-			request = request.in("id", trabajoIds);
-		}
-
-		const { data, error } = await request;
-
-		if (error) {
-			throw new Error(`No se pudieron cargar los trabajos. ${error.message}`);
-		}
-
-		const items = ((data ?? []) as unknown as TrabajoListRow[]).map(
-			normalizeTrabajoListRow,
-		);
-		// Defense in depth: do not return contact details after reassignment or
-		// from a legacy name match to a different technician with the same name.
-		return options.strictAssignee
-			? items.filter(
-					(item) => item.assignee_worker_id === filters.assignee_worker_id,
-				)
-			: items;
+/** Una página de la lista; si la página pedida ya no existe, devuelve la primera. */
+export const getTrabajosPage = cache(
+	async (
+		filters: TrabajoListFilters,
+		page: number,
+	): Promise<ListPage<TrabajoListItem>> => {
+		const result = await loadTrabajos(filters, { page });
+		return page > 1 && result.items.length === 0
+			? { ...(await loadTrabajos(filters, { page: 1 })), page: 1 }
+			: { ...result, page };
 	},
 );
+
+async function loadTrabajos(
+	filters: TrabajoListFilters,
+	options: { strictAssignee?: boolean; page?: number },
+): Promise<{ items: TrabajoListItem[]; total: number }> {
+	if (options.strictAssignee && !filters.assignee_worker_id) {
+		return { items: [], total: 0 };
+	}
+	const supabase = await createSupabaseServerClient();
+	let request = supabase
+		.from("trabajos")
+		.select(trabajoListSelect, options.page ? { count: "exact" } : undefined)
+		.neq("status", "archived")
+		.order("created_at", { ascending: false })
+		// Desempate: sin él, un registro podría repetirse o faltar entre páginas.
+		.order("id");
+
+	if (filters.stage) {
+		request = request.eq("current_stage", filters.stage);
+	}
+
+	if (filters.status && filters.status !== "archived") {
+		request = request.eq("status", filters.status);
+	}
+
+	if (filters.from) {
+		request = request.gte(
+			"created_at",
+			getBusinessDayStart(filters.from).toISOString(),
+		);
+	}
+
+	if (filters.to) {
+		request = request.lt(
+			"created_at",
+			getBusinessDayStart(filters.to, 1).toISOString(),
+		);
+	}
+
+	if (filters.q) {
+		const normalized = filters.q.trim();
+		if (normalized) {
+			const escaped = escapePostgRESTPattern(normalized);
+			const pattern = `%${escaped}%`;
+			const textConditions = [
+				`intake_address_text.ilike.${pattern}`,
+				`intake_name.ilike.${pattern}`,
+			];
+
+			// UUID regex pattern
+			const uuidPattern =
+				/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+			if (uuidPattern.test(normalized)) {
+				textConditions.unshift(`id.eq.${normalized}`);
+			}
+
+			request = request.or(textConditions.join(","));
+		}
+	}
+
+	if (filters.assignee_worker_id) {
+		const { data: workerRow, error: workerError } = options.strictAssignee
+			? { data: null, error: null }
+			: await supabase
+					.from("workers")
+					.select("full_name")
+					.eq("id", filters.assignee_worker_id)
+					.maybeSingle();
+
+		if (workerError) {
+			throw new Error(
+				`No se pudo resolver el trabajador del filtro. ${workerError.message}`,
+			);
+		}
+
+		let stageRequest = supabase
+			.from("trabajo_agenda_stage")
+			.select("trabajo_id")
+			.eq("assignee_worker_id", filters.assignee_worker_id);
+
+		const legacyAssigneeName = workerRow?.full_name?.trim();
+		if (legacyAssigneeName) {
+			stageRequest = supabase
+				.from("trabajo_agenda_stage")
+				.select("trabajo_id")
+				.or(
+					`assignee_worker_id.eq.${filters.assignee_worker_id},assignee_name.eq.${legacyAssigneeName}`,
+				);
+		}
+
+		const { data: stageRows, error: stageError } = await stageRequest;
+
+		if (stageError) {
+			throw new Error(
+				`No se pudieron filtrar los trabajos por trabajador. ${stageError.message}`,
+			);
+		}
+
+		const trabajoIds = [
+			...new Set((stageRows ?? []).map((row) => row.trabajo_id)),
+		];
+
+		if (trabajoIds.length === 0) {
+			return { items: [], total: 0 };
+		}
+
+		request = request.in("id", trabajoIds);
+	}
+
+	if (options.page) {
+		request = request.range(...getPageRange(options.page));
+	}
+
+	const { data, error, count } = await request;
+
+	if (options.page && isPageOutOfRange(error)) {
+		return { items: [], total: 0 };
+	}
+
+	if (error) {
+		throw new Error(`No se pudieron cargar los trabajos. ${error.message}`);
+	}
+
+	const items = ((data ?? []) as unknown as TrabajoListRow[]).map(
+		normalizeTrabajoListRow,
+	);
+	// Defense in depth: do not return contact details after reassignment or
+	// from a legacy name match to a different technician with the same name.
+	const visibleItems = options.strictAssignee
+		? items.filter(
+				(item) => item.assignee_worker_id === filters.assignee_worker_id,
+			)
+		: items;
+	return { items: visibleItems, total: count ?? visibleItems.length };
+}
 
 export const getTrabajoVisitaById = cache(async (id: string) => {
 	const supabase = await createSupabaseServerClient();

@@ -2,13 +2,15 @@ import Link from "next/link";
 
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
+import { Pagination } from "@/components/ui/pagination";
 import { TrabajoCard } from "@/features/trabajos/components/trabajo-card";
 import { TrabajoListFilters } from "@/features/trabajos/components/trabajo-list-filters";
 import { TrabajosRealtimeListener } from "@/features/trabajos/components/trabajos-realtime-listener";
-import { getTrabajosForList } from "@/features/trabajos/data";
+import { getTrabajosPage } from "@/features/trabajos/data";
 import { parseTrabajoListFilters } from "@/features/trabajos/list-filters";
 import { getActiveWorkers } from "@/features/workers/data";
 import { requireRole } from "@/features/auth/session";
+import { parsePage } from "@/lib/pagination";
 
 type TrabajosPageProps = {
 	searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -20,8 +22,8 @@ export default async function TrabajosPage({
 	const user = await requireRole(["admin", "administrative"]);
 	const params = searchParams ? await searchParams : undefined;
 	const filters = parseTrabajoListFilters(params ?? {});
-	const [trabajos, workers] = await Promise.all([
-		getTrabajosForList(filters),
+	const [{ items: trabajos, total, page }, workers] = await Promise.all([
+		getTrabajosPage(filters, parsePage(params?.page)),
 		getActiveWorkers(),
 	]);
 
@@ -52,11 +54,20 @@ export default async function TrabajosPage({
 				<TrabajosRealtimeListener />
 
 				{trabajos.length > 0 ? (
-					<section className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-						{trabajos.map((trabajo) => (
-							<TrabajoCard key={trabajo.id} trabajo={trabajo} />
-						))}
-					</section>
+					<>
+						<section className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+							{trabajos.map((trabajo) => (
+								<TrabajoCard key={trabajo.id} trabajo={trabajo} />
+							))}
+						</section>
+						<Pagination
+							label="Páginas de trabajos"
+							pathname="/admin/trabajos"
+							params={params ?? {}}
+							page={page}
+							total={total}
+						/>
+					</>
 				) : (
 					<EmptyState
 						eyebrow="Sin resultados"
