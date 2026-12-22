@@ -7,6 +7,7 @@ import { useActionState, startTransition } from "react";
 import { Card } from "@/components/ui/card";
 import { deleteQuotationAction, confirmQuotationAction } from "./actions";
 import type { QuotationListItem } from "./data";
+import { ZERO_TOTAL_ERROR, hasPositiveTotal } from "./quotation-confirmation";
 import { QuotationStatusBadge } from "./quotation-status";
 import { formatDisplayDate } from "@/lib/date-utils";
 
@@ -83,6 +84,8 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
 		Boolean(quotation.trabajo_id) &&
 		quotation.current_stage === "cotizacion" &&
 		(quotation.status === "draft" || quotation.status === "sent");
+	const isZeroTotal = !hasPositiveTotal(quotation.total);
+	const reasonId = `confirm-reason-${quotation.id}`;
 
 	useEffect(() => {
 		if (confirmState.success) {
@@ -257,7 +260,8 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
 								<button
 									type="button"
 									onClick={handleConfirmQuotation}
-									disabled={isConfirmingAction}
+									disabled={isConfirmingAction || isZeroTotal}
+									aria-describedby={isZeroTotal ? reasonId : undefined}
 									className="inline-flex items-center gap-2 rounded-full bg-green-700 px-4 py-2 text-sm font-medium text-white shadow-[0_18px_35px_rgba(22,163,74,0.22)] transition duration-200 ease-out hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
 								>
 									{isConfirmingAction ? (
@@ -305,6 +309,11 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
 							)}
 						</div>
 
+						{canConfirm && isZeroTotal && (
+							<p id={reasonId} className="mt-3 text-sm text-amber-800">
+								{ZERO_TOTAL_ERROR}
+							</p>
+						)}
 						{confirmState.error && (
 							<p
 								role="alert"

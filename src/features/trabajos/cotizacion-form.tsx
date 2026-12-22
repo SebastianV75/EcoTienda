@@ -129,7 +129,7 @@ export function CotizacionForm({
 						name="amount"
 						type="number"
 						step="0.01"
-						min="0"
+						min="0.01"
 						defaultValue={defaultValues.amount ?? ""}
 						required
 						className={sectionFieldClass()}

@@ -585,6 +585,7 @@ export default async function TrabajoDetailPage({
 										<ConfirmQuotationButton
 											quotationId={linkedQuotation.id}
 											trabajoId={trabajo.id}
+											total={linkedQuotation.total}
 										/>
 									</div>
 								) : null}

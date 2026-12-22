@@ -16,6 +16,7 @@ import {
 	saveDraftAction,
 	type QuotationActionState,
 } from "@/features/quotations/actions";
+import { hasPositiveTotal } from "@/features/quotations/quotation-confirmation";
 import { QuotationHeader } from "@/features/quotations/quotation-header";
 import { QuotationTabs } from "@/features/quotations/quotation-tabs";
 import { QuotationTable } from "@/features/quotations/quotation-table";
@@ -390,6 +391,7 @@ export function EditQuotationForm({
 					orderDeadline={formData.order_deadline}
 					project={lockedProject}
 					isEditing={isEditing}
+					canAccept={hasPositiveTotal(total)}
 					onFieldChange={updateField}
 				/>
 

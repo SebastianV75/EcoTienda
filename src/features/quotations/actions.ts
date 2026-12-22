@@ -7,6 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBusinessToday } from "@/lib/business-date";
 import { requireRole } from "@/features/auth/session";
 import { getArchivedWorkError } from "./archived-work";
+import { ZERO_TOTAL_ERROR, hasPositiveTotal } from "./quotation-confirmation";
 import { generateQuotationNumber } from "./quotation-number";
 import {
 	calculateQuotationTotals,
@@ -64,6 +65,35 @@ function isUniqueViolation(error: { code?: string } | null) {
 
 function isQuotationNumberTaken(error: { message?: string } | null) {
 	return error?.message?.includes("quotation_number") ?? false;
+}
+
+/**
+ * Aceptar una cotización desde su formulario también la confirma. Las que ya
+ * estaban aceptadas en $0 se pueden seguir editando.
+ */
+async function getZeroTotalError(
+	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+	quotationId: string,
+	status: string | undefined,
+	items: QuotationItem[],
+) {
+	if (status !== "accepted") return null;
+	if (items.some((item) => hasPositiveTotal(item.amount))) return null;
+
+	const { data, error } = await supabase
+		.from("quotations")
+		.select("status, total")
+		.eq("id", quotationId)
+		.maybeSingle();
+	if (error) {
+		logQuotationDatabaseError("getZeroTotalError", error);
+		return "No se pudo validar el total de la cotización.";
+	}
+
+	const wasAcceptedAtZero =
+		data?.status === "accepted" && !hasPositiveTotal(Number(data.total));
+	// Si ya no existe, el guardado responde con su propio aviso.
+	return !data || wasAcceptedAtZero ? null : ZERO_TOTAL_ERROR;
 }
 
 export async function deleteQuotationAction(
@@ -141,7 +171,7 @@ export async function confirmQuotationAction(
 	// Obtener el total de la cotización
 	const { data: quotation, error: quotationFetchError } = await supabase
 		.from("quotations")
-		.select("id, subtotal, status, supplier_name")
+		.select("id, subtotal, status, supplier_name, updated_at")
 		.eq("id", quotationId)
 		.eq("trabajo_id", trabajoId)
 		.single();
@@ -180,6 +210,10 @@ export async function confirmQuotationAction(
 		Number(quotation.subtotal),
 	);
 
+	if (!hasPositiveTotal(total)) {
+		return { error: ZERO_TOTAL_ERROR };
+	}
+
 	const { data: trabajo, error: trabajoFetchError } = await supabase
 		.from("trabajos")
 		.select("current_stage, visita_completed_at, cotizacion_completed_at")
@@ -213,7 +247,9 @@ export async function confirmQuotationAction(
 			.from("quotations")
 			.update({ status: "accepted" }, { count: "exact" })
 			.eq("id", quotationId)
-			.eq("trabajo_id", trabajoId);
+			.eq("trabajo_id", trabajoId)
+			// Si alguien la edita mientras tanto, lo que se validó ya no vale.
+			.eq("updated_at", quotation.updated_at);
 
 	if (quotationStatusError || quotationStatusCount !== 1) {
 		logQuotationDatabaseError(
@@ -225,7 +261,11 @@ export async function confirmQuotationAction(
 				count: quotationStatusCount,
 			});
 		}
-		return { error: "No se pudo confirmar la cotización." };
+		return {
+			error: quotationStatusError
+				? "No se pudo confirmar la cotización."
+				: "La cotización cambió mientras la confirmabas. Recarga la página, revísala y vuelve a intentarlo.",
+		};
 	}
 
 	// Actualizar el trabajo para avanzar a la etapa de venta
@@ -483,6 +523,14 @@ export async function updateQuotationAction(
 	});
 	if (archivedError) return { error: archivedError };
 
+	const zeroTotalError = await getZeroTotalError(
+		supabase,
+		quotationId,
+		status,
+		items,
+	);
+	if (zeroTotalError) return { error: zeroTotalError };
+
 	const claim = await claimQuotation(
 		supabase,
 		quotationId,
@@ -629,6 +677,14 @@ export async function saveDraftAction(data: {
 
 	let claimedVersion: string | undefined;
 	if (data.quotationId) {
+		const zeroTotalError = await getZeroTotalError(
+			supabase,
+			data.quotationId,
+			data.status,
+			items,
+		);
+		if (zeroTotalError) return { success: false, error: zeroTotalError };
+
 		const claim = await claimQuotation(
 			supabase,
 			data.quotationId,
