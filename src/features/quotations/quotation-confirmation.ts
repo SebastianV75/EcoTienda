@@ -7,6 +7,12 @@ export const ACCEPTED_ZERO_TOTAL_ERROR =
 export const ZERO_AMOUNT_ERROR =
 	"No se puede confirmar una cotización de $0. Escribe un monto mayor a $0.";
 
+export const ZERO_SALE_QUOTATION_ERROR =
+	"No se puede cerrar la venta: su cotización tiene un total de $0. Agrega el precio de sus productos y guárdala antes de cerrar la venta.";
+
+export const ZERO_SALE_AMOUNT_ERROR =
+	"No se puede cerrar una venta de $0. Escribe un monto acordado mayor a $0.";
+
 /** Compara en centavos, como se guarda el total: $0.004 también es $0. */
 export function hasPositiveTotal(total: number) {
 	return Math.round(total * 100) > 0;

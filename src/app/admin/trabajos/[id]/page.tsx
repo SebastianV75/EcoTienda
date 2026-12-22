@@ -697,6 +697,7 @@ export default async function TrabajoDetailPage({
 								<VentaForm
 									trabajoId={trabajo.id}
 									quotationId={linkedQuotation?.id ?? ""}
+									quotationTotal={linkedQuotation?.total}
 								/>
 							) : (
 								<div className="space-y-4">
@@ -757,6 +758,7 @@ export default async function TrabajoDetailPage({
 									<VentaForm
 										trabajoId={trabajo.id}
 										quotationId={trabajo.venta.quotation_id}
+										quotationTotal={linkedQuotation?.total}
 										defaultValues={{
 											confirmed_on: trabajo.venta.confirmed_on,
 											agreed_amount: Number(trabajo.venta.agreed_amount),
