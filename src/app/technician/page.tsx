@@ -6,6 +6,10 @@ import { getCurrentUser, getLinkedWorker, requireRole } from "@/features/auth/se
 import { getTrabajosForList } from "@/features/trabajos/data";
 import { VisitContactDetails } from "@/features/trabajos/components/visit-contact-details";
 import { hasSupabaseEnv } from "@/lib/env";
+import {
+	groupTechnicianVisits,
+	isVisitPending,
+} from "@/features/trabajos/technician-visits";
 
 function formatAppointment(dateString: string | null) {
 	if (!dateString) {
@@ -19,33 +23,40 @@ function formatAppointment(dateString: string | null) {
 	}).format(new Date(dateString));
 }
 
-function getUtcDayStamp(date: Date) {
-	return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-}
-
-function getTechnicianBucket(dateString: string | null) {
-	if (!dateString) {
-		return "later" as const;
-	}
-
-	const appointment = new Date(dateString);
-	const today = new Date();
-	const appointmentStamp = getUtcDayStamp(appointment);
-	const todayStamp = getUtcDayStamp(today);
-	const diffDays = Math.round(
-		(appointmentStamp - todayStamp) / (24 * 60 * 60 * 1000),
-	);
-
-	if (diffDays <= 0) {
-		return "today" as const;
-	}
-
-	if (diffDays <= 3) {
-		return "next" as const;
-	}
-
-	return "later" as const;
-}
+const visitGroups = [
+	{
+		key: "overdue",
+		title: "Visitas atrasadas",
+		iconClass: "bg-amber-100 text-amber-700",
+		iconPath: "M12 9v2m0 4h.01M12 3l9.5 17h-19L12 3z",
+	},
+	{
+		key: "today",
+		title: "Visitas de hoy",
+		iconClass: "bg-emerald-100 text-emerald-600",
+		iconPath: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z",
+	},
+	{
+		key: "next",
+		title: "Próximos días",
+		iconClass: "bg-blue-100 text-blue-600",
+		iconPath:
+			"M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z",
+	},
+	{
+		key: "later",
+		title: "Más adelante",
+		iconClass: "bg-[var(--surface)] text-[var(--muted)]",
+		iconPath:
+			"M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2",
+	},
+	{
+		key: "done",
+		title: "En otras etapas",
+		iconClass: "bg-[var(--surface)] text-[var(--muted)]",
+		iconPath: "M5 13l4 4L19 7",
+	},
+] as const;
 
 export default async function TechnicianPage() {
 	const user = hasSupabaseEnv()
@@ -133,22 +144,7 @@ export default async function TechnicianPage() {
 		{ strictAssignee: true },
 	);
 
-	const groupedTrabajos = {
-		today: trabajos.filter(
-			(trabajo) => getTechnicianBucket(trabajo.appointment_at) === "today",
-		),
-		next: trabajos.filter(
-			(trabajo) => getTechnicianBucket(trabajo.appointment_at) === "next",
-		),
-		later: trabajos.filter(
-			(trabajo) => getTechnicianBucket(trabajo.appointment_at) === "later",
-		),
-	};
-
-	const readyCount = trabajos.filter(
-		(trabajo) =>
-			trabajo.current_stage === "agenda" || trabajo.current_stage === "visita",
-	).length;
+	const groupedTrabajos = groupTechnicianVisits(trabajos);
 
 	return (
 		<AppShell
@@ -160,12 +156,20 @@ export default async function TechnicianPage() {
 			<div className="space-y-6">
 				{/* Resumen rápido */}
 				{trabajos.length > 0 && (
-					<div className="grid grid-cols-3 gap-3">
+					<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+						<div className="rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100 p-4 text-center">
+							<div className="text-3xl font-bold text-amber-800">
+								{groupedTrabajos.overdue.length}
+							</div>
+							<div className="mt-1 text-xs font-medium text-amber-800">
+								Atrasadas
+							</div>
+						</div>
 						<div className="rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 text-center">
 							<div className="text-3xl font-bold text-emerald-700">
 								{groupedTrabajos.today.length}
 							</div>
-							<div className="mt-1 text-xs font-medium text-emerald-600">
+							<div className="mt-1 text-xs font-medium text-emerald-700">
 								Hoy
 							</div>
 						</div>
@@ -173,13 +177,13 @@ export default async function TechnicianPage() {
 							<div className="text-3xl font-bold text-blue-700">
 								{groupedTrabajos.next.length}
 							</div>
-							<div className="mt-1 text-xs font-medium text-blue-600">
+							<div className="mt-1 text-xs font-medium text-blue-700">
 								Próximos
 							</div>
 						</div>
 						<div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] p-4 text-center">
 							<div className="text-3xl font-bold text-[var(--brand-deep)]">
-								{trabajos.length - readyCount}
+								{groupedTrabajos.done.length}
 							</div>
 							<div className="mt-1 text-xs font-medium text-[var(--muted)]">
 								En otras etapas
@@ -191,94 +195,42 @@ export default async function TechnicianPage() {
 				{/* Lista de trabajos */}
 				{trabajos.length > 0 ? (
 					<div className="space-y-4">
-						{groupedTrabajos.today.length > 0 && (
-							<section>
-								<div className="mb-3 flex items-center gap-2">
-									<div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100">
-										<svg
-											className="h-5 w-5 text-emerald-600"
-											fill="none"
-											viewBox="0 0 24 24"
-											stroke="currentColor"
+						{visitGroups.map(({ key, title, iconClass, iconPath }) =>
+							groupedTrabajos[key].length > 0 ? (
+								<section key={key} aria-labelledby={`visits-${key}`}>
+									<div className="mb-3 flex items-center gap-2">
+										<div
+											className={`flex h-8 w-8 items-center justify-center rounded-full ${iconClass}`}
 										>
-											<path
-												strokeLinecap="round"
-												strokeLinejoin="round"
-												strokeWidth={2}
-												d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-											/>
-										</svg>
-									</div>
-									<h2 className="text-lg font-semibold text-[var(--brand-deep)]">
-										Visitas de hoy
-									</h2>
-								</div>
-								<div className="space-y-3">
-									{groupedTrabajos.today.map((trabajo) => (
-										<TrabajoCard key={trabajo.id} trabajo={trabajo} />
-									))}
-								</div>
-							</section>
-						)}
-
-						{groupedTrabajos.next.length > 0 && (
-							<section>
-								<div className="mb-3 flex items-center gap-2">
-									<div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100">
-										<svg
-											className="h-5 w-5 text-blue-600"
-											fill="none"
-											viewBox="0 0 24 24"
-											stroke="currentColor"
+											<svg
+												aria-hidden="true"
+												className="h-5 w-5"
+												fill="none"
+												viewBox="0 0 24 24"
+												stroke="currentColor"
+											>
+												<path
+													strokeLinecap="round"
+													strokeLinejoin="round"
+													strokeWidth={2}
+													d={iconPath}
+												/>
+											</svg>
+										</div>
+										<h2
+											id={`visits-${key}`}
+											className="text-lg font-semibold text-[var(--brand-deep)]"
 										>
-											<path
-												strokeLinecap="round"
-												strokeLinejoin="round"
-												strokeWidth={2}
-												d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-											/>
-										</svg>
+											{title}
+										</h2>
 									</div>
-									<h2 className="text-lg font-semibold text-[var(--brand-deep)]">
-										Próximos días
-									</h2>
-								</div>
-								<div className="space-y-3">
-									{groupedTrabajos.next.map((trabajo) => (
-										<TrabajoCard key={trabajo.id} trabajo={trabajo} />
-									))}
-								</div>
-							</section>
-						)}
-
-						{groupedTrabajos.later.length > 0 && (
-							<section>
-								<div className="mb-3 flex items-center gap-2">
-									<div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface)]">
-										<svg
-											className="h-5 w-5 text-[var(--muted)]"
-											fill="none"
-											viewBox="0 0 24 24"
-											stroke="currentColor"
-										>
-											<path
-												strokeLinecap="round"
-												strokeLinejoin="round"
-												strokeWidth={2}
-												d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-											/>
-										</svg>
+									<div className="space-y-3">
+										{groupedTrabajos[key].map((trabajo) => (
+											<TrabajoCard key={trabajo.id} trabajo={trabajo} />
+										))}
 									</div>
-									<h2 className="text-lg font-semibold text-[var(--brand-deep)]">
-										Más adelante
-									</h2>
-								</div>
-								<div className="space-y-3">
-									{groupedTrabajos.later.map((trabajo) => (
-										<TrabajoCard key={trabajo.id} trabajo={trabajo} />
-									))}
-								</div>
-							</section>
+								</section>
+							) : null,
 						)}
 					</div>
 				) : (
@@ -318,8 +270,7 @@ function TrabajoCard({
 	trabajo: Awaited<ReturnType<typeof getTrabajosForList>>[number];
 }) {
 	const appointmentLabel = formatAppointment(trabajo.appointment_at);
-	const isVisitReady =
-		trabajo.current_stage === "agenda" || trabajo.current_stage === "visita";
+	const isVisitReady = isVisitPending(trabajo);
 
 	return (
 		<article className="rounded-card border border-[var(--border-soft)] bg-white p-4 shadow-card transition-[transform,border-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-[rgba(13,79,46,0.14)] hover:shadow-card-hover motion-reduce:transform-none">

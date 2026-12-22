@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import type { DescargableItem } from "./data";
+import { formatDisplayDate } from "@/lib/date-utils";
 
 type DescargableCardProps = {
 	item: DescargableItem;
@@ -47,11 +48,7 @@ export function DescargableCard({ item }: DescargableCardProps) {
 						</svg>
 						<span>
 							Completado:{" "}
-							{new Date(item.completed_at).toLocaleDateString("es-MX", {
-								day: "2-digit",
-								month: "short",
-								year: "numeric",
-							})}
+							{formatDisplayDate(item.completed_at, { month: "short" })}
 						</span>
 					</div>
 				)}

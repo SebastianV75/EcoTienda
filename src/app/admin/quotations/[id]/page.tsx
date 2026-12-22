@@ -6,6 +6,7 @@ import { QuotationStatusBadge } from "@/features/quotations/quotation-status";
 import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Quotation, QuotationItem } from "@/types/quotation";
+import { formatDisplayDate } from "@/lib/date-utils";
 
 export default async function QuotationDetailPage({
 	params,
@@ -86,13 +87,13 @@ export default async function QuotationDetailPage({
 		{
 			label: "Fecha límite",
 			value: quotationData.order_deadline
-				? new Date(quotationData.order_deadline).toLocaleString("es-MX")
+				? formatDisplayDate(quotationData.order_deadline.slice(0, 10))
 				: "No especificada",
 		},
 		{
 			label: "Entrega esperada",
 			value: quotationData.expected_delivery
-				? new Date(quotationData.expected_delivery).toLocaleDateString("es-MX")
+				? formatDisplayDate(quotationData.expected_delivery.slice(0, 10))
 				: "No especificada",
 		},
 		{

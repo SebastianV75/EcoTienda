@@ -14,6 +14,7 @@ import {
 	markSaleAsLostAction,
 	type SaleActionState,
 } from "./actions";
+import { getBusinessToday } from "@/lib/business-date";
 
 type SaleCardProps = {
 	sale: SaleListItem;
@@ -64,7 +65,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 			formData.append("quotation_id", sale.quotation_id ?? "");
 			formData.append(
 				"confirmed_on",
-				sale.confirmed_on || new Date().toISOString().split("T")[0],
+				sale.confirmed_on || getBusinessToday(),
 			);
 			formData.append("agreed_amount", sale.quotation_amount.toString());
 			formData.append("notes", "Venta confirmada desde el panel de ventas");
