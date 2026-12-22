@@ -33,6 +33,16 @@ const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/acti
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
 ]);
 
+const { saveTrabajoVentaAction } = await loadActions("../src/features/trabajos/trabajo-stage-actions.ts", [
+	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
+	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
+	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
+]);
+const { markSaleAsLostAction } = await loadActions("../src/features/sales/actions.ts", [
+	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
+	['import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";', ""],
+]);
+
 /** `respond(table, operation)` devuelve lo mismo que PostgREST: sin `count` si no se pide. */
 function useClient(respond) {
 	const deletes = [];
@@ -68,8 +78,8 @@ test("eliminar una cotización con venta no borra nada", async () => {
 });
 
 test("si la base rechaza borrar la cotización, los productos no se tocan", async () => {
-	const deletes = useClient((table) =>
-		table === "quotations" ? { error: { code: "23503" } } : {},
+	const deletes = useClient((table, operation) =>
+		table === "quotations" && operation === "delete" ? { error: { code: "23503" } } : {},
 	);
 	const result = await deleteQuotationAction({ error: null }, "q1");
 	assert.match(result.error, /vinculada a una venta/);
@@ -82,6 +92,23 @@ test("eliminar una cotización sin venta funciona", async () => {
 		error: null,
 		success: true,
 	});
+});
+
+test("en un trabajo archivado no se elimina la cotización ni se cambia la venta", async () => {
+	const deletes = useClient((table) => {
+		if (table === "quotations") return { data: { trabajo: { status: "archived" } } };
+		// Sin `update` en el cliente: si la acción intentara escribir, la prueba fallaría.
+		return table === "trabajos" ? { data: { status: "archived" } } : {};
+	});
+	const form = new FormData();
+	form.set("trabajo_id", "t1");
+	assert.match((await deleteQuotationAction({ error: null }, "q1")).error, /está archivado/);
+	form.set("quotation_id", "q1");
+	form.set("confirmed_on", "2026-12-20");
+	form.set("agreed_amount", "100");
+	assert.match((await saveTrabajoVentaAction({ error: null, success: null }, form)).error, /está archivado/);
+	assert.match((await markSaleAsLostAction({ error: null, success: null }, form)).error, /está archivado/);
+	assert.deepEqual(deletes, []);
 });
 
 test("eliminar un trabajo informa éxito aunque count sea null", async () => {

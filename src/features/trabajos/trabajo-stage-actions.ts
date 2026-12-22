@@ -505,6 +505,11 @@ export async function saveTrabajoVentaAction(
 
 	const supabase = await createSupabaseServerClient();
 
+	const archivedError = await getArchivedWorkError(supabase, {
+		trabajoId: result.values.trabajo_id,
+	});
+	if (archivedError) return { error: archivedError, success: null };
+
 	const [trabajoSnapshotResult, saleStageSnapshotResult] = await Promise.all([
 		supabase
 			.from("trabajos")

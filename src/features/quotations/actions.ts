@@ -73,6 +73,11 @@ export async function deleteQuotationAction(
 	await requireRole(["admin", "administrative"]);
 	const supabase = await createSupabaseServerClient();
 
+	const archivedError = await getArchivedWorkError(supabase, {
+		quotationId: id,
+	});
+	if (archivedError) return { error: archivedError };
+
 	const { data: linkedSale, error: linkedSaleError } = await supabase
 		.from("trabajo_sale_stage")
 		.select("trabajo_id")
