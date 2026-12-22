@@ -1,11 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
+import { hasSignatureInk, strokeLength } from "./signature-ink";
 export function SignatureForm({ token, clientName }: { token: string; clientName: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null); const drawing = useRef(false); const [consent, setConsent] = useState(false); const [hasInk, setHasInk] = useState(false); const [error, setError] = useState(""); const [done, setDone] = useState(false); const [busy, setBusy] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null); const drawing = useRef(false); const lastPoint = useRef<{ x: number; y: number } | null>(null); const drawnLength = useRef(0); const [consent, setConsent] = useState(false); const [hasInk, setHasInk] = useState(false); const [error, setError] = useState(""); const [done, setDone] = useState(false); const [busy, setBusy] = useState(false);
   function point(event: React.PointerEvent<HTMLCanvasElement>) { const canvas = canvasRef.current; if (!canvas) return null; const rect = canvas.getBoundingClientRect(); return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height }; }
-  function start(event: React.PointerEvent<HTMLCanvasElement>) { drawing.current = true; setHasInk(true); canvasRef.current?.setPointerCapture(event.pointerId); const p = point(event); const ctx = canvasRef.current?.getContext("2d"); if (p && ctx) { ctx.beginPath(); ctx.moveTo(p.x, p.y); } }
-  function move(event: React.PointerEvent<HTMLCanvasElement>) { if (!drawing.current) return; const p = point(event); const ctx = canvasRef.current?.getContext("2d"); if (p && ctx) { ctx.lineTo(p.x, p.y); ctx.stroke(); } }
-  function clear() { const canvas = canvasRef.current; canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height); setHasInk(false); }
+  function start(event: React.PointerEvent<HTMLCanvasElement>) { drawing.current = true; canvasRef.current?.setPointerCapture(event.pointerId); const p = point(event); lastPoint.current = p; const ctx = canvasRef.current?.getContext("2d"); if (p && ctx) { ctx.beginPath(); ctx.moveTo(p.x, p.y); } }
+  function move(event: React.PointerEvent<HTMLCanvasElement>) { if (!drawing.current) return; const p = point(event); const ctx = canvasRef.current?.getContext("2d"); if (p && ctx) { ctx.lineTo(p.x, p.y); ctx.stroke(); if (lastPoint.current) drawnLength.current += strokeLength(lastPoint.current, p); lastPoint.current = p; setHasInk(hasSignatureInk(drawnLength.current)); } }
+  function clear() { const canvas = canvasRef.current; canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height); drawnLength.current = 0; setHasInk(false); }
   function signatureDataUrl(canvas: HTMLCanvasElement): string {
     const context = canvas.getContext("2d");
     if (!context) return canvas.toDataURL("image/png");

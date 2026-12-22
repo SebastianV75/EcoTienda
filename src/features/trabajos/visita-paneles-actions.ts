@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { validateSignatureDataUrl } from "@/features/documents/contract-signing";
 import { requireRole } from "@/features/auth/session";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -96,6 +97,19 @@ export async function saveVisitaPanelesAction(
 			error: "La fecha de realización no tiene un formato válido.",
 			success: null,
 		};
+	}
+
+	// La firma es opcional, pero no se acepta una imagen en blanco como firma.
+	if (signature && !isUuid(signature)) {
+		try {
+			validateSignatureDataUrl(signature);
+		} catch {
+			return {
+				error:
+					"La firma está en blanco o no se pudo leer. Pide al cliente que firme de nuevo, o quítala para guardar sin firma.",
+				success: null,
+			};
+		}
 	}
 
 	// La tabla guarda únicamente la fecha; la hora del formulario no se persiste.
