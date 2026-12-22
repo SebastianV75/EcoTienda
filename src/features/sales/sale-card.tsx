@@ -57,15 +57,23 @@ export function SaleCard({ sale }: SaleCardProps) {
 		success: null,
 	});
 
+	// Total que avisó el servidor. Vale hasta que la página traiga otro monto, y
+	// se guarda aparte para que otro aviso no regrese la tarjeta al monto viejo.
+	const [newTotal, setNewTotal] = useState<{ was: number; is: number }>();
+
 	const isZeroTotal =
 		sale.quotation_total !== null && !hasPositiveTotal(sale.quotation_total);
 	const reasonId = `sale-reason-${sale.trabajo_id}`;
 
 	// Se cierra con el monto que se ve en la tarjeta. Si el servidor avisó que la
 	// cotización cambió, ese es el que se muestra y se confirma.
-	const amount = state.quotationTotal ?? sale.quotation_amount;
+	const changedTotal =
+		!sale.completed && newTotal?.was === sale.quotation_amount
+			? newTotal.is
+			: undefined;
+	const amount = changedTotal ?? sale.quotation_amount;
 	const changedSinceConfirmed =
-		state.quotationTotal === undefined &&
+		changedTotal === undefined &&
 		sale.confirmed_amount !== null &&
 		!isSameAmount(sale.confirmed_amount, amount);
 
@@ -87,6 +95,9 @@ export function SaleCard({ sale }: SaleCardProps) {
 				formData,
 			);
 			setState(result);
+			if (result.quotationTotal !== undefined) {
+				setNewTotal({ was: sale.quotation_amount, is: result.quotationTotal });
+			}
 
 			if (!result.error) {
 				router.refresh();
@@ -301,7 +312,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 										d="M5 13l4 4L19 7"
 									/>
 								</svg>
-								{state.quotationTotal === undefined
+								{changedTotal === undefined
 									? "Venta realizada"
 									: `Confirmar ${formatAmount(amount)}`}
 							</ActionButton>

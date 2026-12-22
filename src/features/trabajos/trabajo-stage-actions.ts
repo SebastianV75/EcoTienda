@@ -282,8 +282,22 @@ async function writeSaleStage(
 }
 
 /**
- * Deshace un cierre. `completedAt` identifica lo que escribió este intento: si
- * otra persona cerró la venta mientras tanto, la suya no se toca.
+ * Mientras una venta se cierra ya tiene `completed_at` pero su trabajo sigue
+ * abierto. Pasado este tiempo es un cierre que se cortó y se puede retomar.
+ */
+const SALE_CLOSE_WINDOW_MS = 2 * 60 * 1000;
+
+function isSaleBeingClosed(saleStage: SaleStageSnapshot | null) {
+	return Boolean(
+		saleStage?.completed_at &&
+			Date.now() - Date.parse(saleStage.completed_at) < SALE_CLOSE_WINDOW_MS,
+	);
+}
+
+/**
+ * Deshace un cierre y comprueba que no quede nada de él. `completedAt` identifica
+ * lo que escribió este intento: si otra persona cerró la venta mientras tanto, la
+ * suya no se toca.
  */
 async function undoSaleClose(
 	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -291,6 +305,15 @@ async function undoSaleClose(
 	saleStage: SaleStageSnapshot | null,
 	completedAt: string,
 ) {
+	const fail = (error: { code?: string; message?: string } | null) => {
+		console.error("[undoSaleClose] No se pudo deshacer el cierre", {
+			trabajoId: trabajo.id,
+			code: error?.code,
+			message: error?.message,
+		});
+		return false;
+	};
+
 	const { error: trabajoError } = await supabase
 		.from("trabajos")
 		.update({
@@ -301,32 +324,32 @@ async function undoSaleClose(
 		.eq("venta_completed_at", completedAt);
 
 	// Con el trabajo todavía cerrado, su venta debe conservar los datos.
-	if (trabajoError) {
-		console.error("[undoSaleClose] Error al regresar el trabajo a Venta", {
-			trabajoId: trabajo.id,
-			code: trabajoError.code,
-			message: trabajoError.message,
-		});
-		return false;
+	if (trabajoError) return fail(trabajoError);
+
+	if (!saleStage) {
+		const { error } = await supabase
+			.from("trabajo_sale_stage")
+			.delete()
+			.eq("trabajo_id", trabajo.id)
+			.eq("completed_at", completedAt);
+		if (error) return fail(error);
 	}
 
-	const table = supabase.from("trabajo_sale_stage");
-	const { error: saleStageError } = await (
-		saleStage ? table.update(saleStage) : table.delete()
-	)
+	// Vuelve a quedar abierta. También cubre una venta nueva que los permisos no
+	// dejaron borrar: el borrado no da error, solo no borra.
+	const { error: saleStageError } = await supabase
+		.from("trabajo_sale_stage")
+		.update({ ...saleStage, completed_at: null })
 		.eq("trabajo_id", trabajo.id)
 		.eq("completed_at", completedAt);
+	if (saleStageError) return fail(saleStageError);
 
-	if (saleStageError) {
-		console.error("[undoSaleClose] Error al restaurar la venta", {
-			trabajoId: trabajo.id,
-			code: saleStageError.code,
-			message: saleStageError.message,
-		});
-		return false;
-	}
-
-	return true;
+	const { data: remaining, error: remainingError } = await supabase
+		.from("trabajo_sale_stage")
+		.select("trabajo_id")
+		.eq("trabajo_id", trabajo.id)
+		.eq("completed_at", completedAt);
+	return remainingError || remaining.length > 0 ? fail(remainingError) : true;
 }
 
 /** El mismo total que muestran las pantallas. */
@@ -679,6 +702,14 @@ export async function saveTrabajoVentaAction(
 		};
 	}
 
+	if (isSaleBeingClosed(saleStageSnapshot)) {
+		return {
+			error:
+				"Esta venta se está cerrando en otra pantalla, así que no se guardó la tuya. Espera dos minutos, recarga la página y revísala.",
+			success: null,
+		};
+	}
+
 	const canonicalQuotation = await getCanonicalQuotation(
 		supabase,
 		trabajoSnapshot.id,
@@ -756,10 +787,20 @@ export async function saveTrabajoVentaAction(
 			details: ventaError.details,
 			hint: ventaError.hint,
 		});
-		if (quotationStageResult.created) {
+		// La base pudo guardarla aunque la respuesta no haya llegado.
+		const undone = await undoSaleClose(
+			supabase,
+			trabajoSnapshot,
+			saleStageSnapshot,
+			completedAt,
+		);
+		if (undone && quotationStageResult.created) {
 			await removeCreatedQuotationStage(supabase, trabajoSnapshot.id);
 		}
-		return { error: "No se pudo guardar la venta.", success: null };
+		return {
+			error: undone ? "No se pudo guardar la venta." : UNKNOWN_CLOSE_ERROR,
+			success: null,
+		};
 	}
 
 	const { error: trabajoError, count: trabajoUpdateCount } = await supabase

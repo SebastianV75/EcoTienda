@@ -27,6 +27,7 @@ type SaleTrabajoRow = {
 	intake_address_text: string | null;
 	work_type: string | null;
 	intake_phone: string | null;
+	venta_completed_at: string | null;
 };
 
 type SaleStageRow = {
@@ -49,7 +50,8 @@ export const getSales = cache(
 			intake_name,
 			intake_address_text,
 			work_type,
-			intake_phone
+			intake_phone,
+			venta_completed_at
 		`)
 			.eq("current_stage", "venta")
 			.neq("status", "archived")
@@ -107,7 +109,10 @@ export const getSales = cache(
 
 			// Mientras la venta sigue abierta, `agreed_amount` es una copia del total
 			// que tenía la cotización al confirmarse y puede estar viejo.
-			const completed = Boolean(saleStage?.completed_at);
+			// Sin `venta_completed_at` en el trabajo, el cierre no terminó.
+			const completed = Boolean(
+				row.venta_completed_at && saleStage?.completed_at,
+			);
 			const savedAmount = Number(saleStage?.agreed_amount ?? 0);
 
 			return {

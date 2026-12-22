@@ -569,9 +569,10 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 
 /**
  * Una base en memoria con un trabajo en venta. `onWrite(table, db)` corre después
- * de cada escritura que cambió algo, como lo haría otra persona en ese momento.
+ * de cada escritura que cambió algo, como lo haría otra persona en ese momento. Si
+ * devuelve un error, la escritura queda hecha pero su respuesta se pierde.
  */
-function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {} } = {}) {
+function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {}, canDelete = true } = {}) {
 	const db = {
 		trabajos: [{ id: "t1", status: "open", current_stage: "venta", cotizacion_completed_at: "2026-12-02", venta_completed_at: null }],
 		quotations: [{ id: "q1", trabajo_id: "t1", quotation_number: "C-1", subtotal: total, total, project: "Ana", items: [{ amount: total }] }],
@@ -597,12 +598,14 @@ function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {} } = {}
 				insert: (values) => ((write = () => (db[table].length ? null : db[table].push({ ...values }) && 1)), query),
 				upsert: (values) => ((write = () => (db[table][0] ? Object.assign(db[table][0], values) : db[table].push({ ...values })) && 1), query),
 				update: (values) => ((write = (rows) => rows.map((row) => Object.assign(row, values)).length), query),
-				delete: () => ((write = (rows) => ((db[table] = db[table].filter((row) => !rows.includes(row))), rows.length)), query),
+				delete: () => ((write = (rows) => (canDelete || (rows = []), (db[table] = db[table].filter((row) => !rows.includes(row))), rows.length)), query),
 				then: (resolve, reject) => {
 					const rows = db[table].filter((row) => filters.every((test) => test(row)));
 					const count = write ? write(rows) : null;
 					const data = structuredClone(one ? ((write ? db[table] : rows)[0] ?? null) : rows);
-					if (count) onWrite(table, db);
+					const lost = count ? onWrite(table, db) : null;
+					if (lost instanceof Promise) return lost.then(() => ({ data, count, error: null })).then(resolve, reject);
+					if (lost) return Promise.resolve({ data: null, count: null, error: lost }).then(resolve, reject);
 					return Promise.resolve({ data, count, error: count === null && write ? { code: "23505" } : null }).then(resolve, reject);
 				},
 			};
@@ -620,7 +623,9 @@ test("la tarjeta de ventas muestra el total vigente, no la copia de cuando se co
 	assert.equal(open.quotation_amount, 1500);
 	assert.equal(open.confirmed_amount, 1000);
 	// Una venta que ya se cerró conserva su monto.
-	openSaleDatabase({ total: 1500, sale: { agreed_amount: 900, completed_at: "2026-12-03" } });
+	const database = openSaleDatabase({ total: 1500, sale: { agreed_amount: 900, completed_at: "2026-12-03" } });
+	assert.equal((await getSales())[0].completed, false, "un cierre a medias sigue abierto");
+	database.trabajos[0].venta_completed_at = "2026-12-03";
 	const [closed] = await getSales();
 	assert.equal(closed.quotation_amount, 900);
 	assert.equal(closed.confirmed_amount, null);
@@ -706,6 +711,56 @@ test("si otra persona cierra la venta al mismo tiempo, la suya no se pierde", as
 		assert.equal(db.trabajo_sale_stage[0].agreed_amount, 950);
 		assert.equal(db.trabajo_sale_stage[0].completed_at, theirs.completed_at);
 	}
+});
+
+test("si se pierde la respuesta al guardar la venta, no queda cerrada a medias", async () => {
+	for (const sale of [null, { agreed_amount: 1000 }]) {
+		let lost = false;
+		const db = openSaleDatabase({
+			sale,
+			onWrite: (table) => (table === "trabajo_sale_stage" && !lost ? ((lost = true), { message: "fetch failed" }) : null),
+		});
+		const before = structuredClone(db.trabajo_sale_stage);
+		assert.match((await confirmSaleAction(saleState, saleForm("1000"))).error, /No se pudo guardar la venta/);
+		assert.ok(lost && isOpen(db));
+		assert.deepEqual(db.trabajo_sale_stage, before);
+	}
+});
+
+test("si los permisos no dejan borrar la venta al deshacer, queda abierta", async () => {
+	const db = openSaleDatabase({ canDelete: false, onWrite: (table) => void (table === "trabajos" && db.setTotal(1500)) });
+	const result = await confirmSaleAction(saleState, saleForm("1000"));
+	assert.equal(result.quotationTotal, 1500);
+	assert.ok(isOpen(db));
+	assert.equal(db.trabajo_sale_stage[0].completed_at, null);
+});
+
+test("dos personas cierran a la vez: la segunda no pisa a la primera", async () => {
+	for (const newTotal of [1000, 1500]) {
+		let second;
+		const db = openSaleDatabase({
+			sale: { agreed_amount: 1000 },
+			// La segunda entra cuando la primera guardó la venta y aún no avanza el trabajo.
+			onWrite: (table) => {
+				if (table !== "trabajo_sale_stage" || second) return null;
+				second = saveTrabajoVentaAction(saleState, saleForm("900", "1000"));
+				return second.then(() => void db.setTotal(newTotal));
+			},
+		});
+		const first = await confirmSaleAction(saleState, saleForm("1000"));
+		assert.match((await second).error, /se está cerrando en otra pantalla/);
+		assert.equal(db.trabajo_sale_stage[0].agreed_amount, 1000);
+		assert.equal(first.quotationTotal, newTotal === 1000 ? undefined : 1500);
+		assert.equal(isOpen(db), newTotal !== 1000);
+		assert.equal(db.trabajo_sale_stage[0].completed_at === null, newTotal !== 1000);
+	}
+});
+
+test("un cierre que se cortó hace rato se puede retomar", async () => {
+	const db = openSaleDatabase({ sale: { agreed_amount: 900, completed_at: "2026-12-03T00:00:00Z" } });
+	assert.equal((await confirmSaleAction(saleState, saleForm("1000"))).error, null);
+	assert.equal(db.trabajo_sale_stage[0].agreed_amount, 1000);
+	assert.ok(!isOpen(db));
 });
 
 test("los datos de la empresa solo se dan por guardados si la base cambió la fila", async () => {
