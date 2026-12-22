@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import type { TrabajoListItem } from "@/features/trabajos/data";
+import { formatDisplayDate } from "@/lib/date-utils";
 import { trabajoStatusLabels, type TrabajoStatus } from "@/types/trabajo";
 import {
 	StageBadge,
@@ -12,14 +13,6 @@ import {
 type TrabajoCardProps = {
 	trabajo: TrabajoListItem;
 };
-
-function formatDate(dateString: string): string {
-	const date = new Date(dateString);
-	const day = String(date.getDate()).padStart(2, "0");
-	const month = String(date.getMonth() + 1).padStart(2, "0");
-	const year = date.getFullYear();
-	return `${day}/${month}/${year}`;
-}
 
 function formatAppointment(dateString: string | null): string | null {
 	if (!dateString) {
@@ -87,7 +80,7 @@ function buildBriefDescription(trabajo: TrabajoListItem): string {
 export function TrabajoCard({ trabajo }: TrabajoCardProps) {
 	const statusConfig = getStatusConfig(trabajo.status);
 	const briefDescription = buildBriefDescription(trabajo);
-	const createdDate = formatDate(trabajo.created_at);
+	const createdDate = formatDisplayDate(trabajo.created_at);
 	const appointmentLabel = formatAppointment(trabajo.appointment_at);
 	const assignedWorkerName = trabajo.assigned_worker_name?.trim() || null;
 

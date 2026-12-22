@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getBusinessToday } from "@/lib/business-date";
 import { requireRole } from "@/features/auth/session";
 import { generateQuotationNumber } from "./quotation-number";
 import {
@@ -227,7 +228,7 @@ export async function confirmQuotationAction(
 	if (!returnToTrabajo) {
 		// La confirmación desde el listado también crea la entrada de venta.
 		// Desde la vista del trabajo solo se avanza a Venta para mostrar su formulario.
-		const today = new Date().toISOString().split("T")[0];
+		const today = getBusinessToday();
 		const { error: saleStageError } = await supabase
 			.from("trabajo_sale_stage")
 			.upsert(

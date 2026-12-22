@@ -21,7 +21,7 @@ async function loadActions(path, stubs) {
 
 const moduleUrl = (path) => JSON.stringify(new URL(path, import.meta.url).href);
 
-const { createQuotationAction, deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
+const { confirmQuotationAction, createQuotationAction, deleteQuotationAction, updateQuotationAction } = await loadActions("../src/features/quotations/actions.ts", [
 	['import { generateQuotationNumber } from "./quotation-number";', "const generateQuotationNumber = async () => 'EcoCotizacion-009';"],
 	['"./quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 ]);
@@ -200,4 +200,38 @@ test("al crear, cada fallo de la base se explica sin afirmar de más", async () 
 		assert.match(result.error, expected);
 		assert.equal(result.success, undefined);
 	}
+});
+
+test("una venta confirmada en la noche queda con el día del negocio", async (t) => {
+	// 31 de diciembre, 20:30 en Chihuahua: en UTC ya es 1 de enero.
+	t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T02:30:00Z") });
+	const rows = {
+		quotations: { data: { id: "q1", subtotal: 20, status: "sent" }, count: 1 },
+		quotation_items: { data: [{ amount: 20 }] },
+		trabajos: { data: { current_stage: "cotizacion", visita_completed_at: "2026-12-30T18:00:00Z" }, count: 1 },
+	};
+	const sales = [];
+	globalThis.__deleteTestClient = {
+		from(table) {
+			const query = {
+				select: () => query,
+				eq: () => query,
+				single: () => query,
+				update: () => query,
+				upsert(values) {
+					sales.push(values);
+					return query;
+				},
+				then: (resolve, reject) =>
+					Promise.resolve({ data: null, error: null, ...rows[table] }).then(resolve, reject),
+			};
+			return query;
+		},
+	};
+	const form = new FormData();
+	form.set("quotation_id", "q1");
+	form.set("trabajo_id", "t1");
+	assert.equal((await confirmQuotationAction({ error: null }, form))?.error ?? null, null);
+	assert.equal(sales.length, 1);
+	assert.equal(sales[0].confirmed_on, "2026-12-31");
 });

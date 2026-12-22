@@ -8,6 +8,7 @@ import {
 	agendaWorkTypeLabels,
 	type AgendaItemFormValues,
 } from "@/types/agenda";
+import { getBusinessToday } from "@/lib/business-date";
 
 function buildAgendaTitle(workType: string, contactName: string) {
 	const baseTitle = workType.trim() || "Visita técnica";
@@ -21,7 +22,7 @@ function buildDefaultValues(date?: string): AgendaItemFormValues {
 		fecha:
 			date && /^\d{4}-\d{2}-\d{2}$/.test(date)
 				? date
-				: new Date().toISOString().slice(0, 10),
+				: getBusinessToday(),
 		hora: "08:00",
 		tipo: "visita_tecnica",
 		estado: "pendiente",

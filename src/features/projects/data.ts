@@ -7,6 +7,7 @@ import {
 	type Project,
 	type ProjectStage,
 } from "@/types/project";
+import { getBusinessToday } from "@/lib/business-date";
 
 const ARCHIVE_AFTER_DAYS = 30;
 const FOLLOW_UP_AFTER_DAYS = 7;
@@ -52,21 +53,6 @@ function normalizeProject(row: ProjectRow): Project {
 
 function getArchiveBoundaryIso() {
 	return new Date(Date.now() - ARCHIVE_AFTER_DAYS * DAY_MS).toISOString();
-}
-
-function getCurrentMonthStartDateValue() {
-	const now = new Date();
-	const year = now.getFullYear();
-	const month = String(now.getMonth() + 1).padStart(2, "0");
-	return `${year}-${month}-01`;
-}
-
-function getTodayDateValue() {
-	const now = new Date();
-	const year = now.getFullYear();
-	const month = String(now.getMonth() + 1).padStart(2, "0");
-	const day = String(now.getDate()).padStart(2, "0");
-	return `${year}-${month}-${day}`;
 }
 
 export const getActiveProjects = cache(async (): Promise<Project[]> => {
@@ -153,8 +139,8 @@ export type PanelMetrics = {
 
 export const getPanelMetrics = cache(async (): Promise<PanelMetrics> => {
 	const supabase = await createSupabaseServerClient();
-	const monthStart = getCurrentMonthStartDateValue();
-	const today = getTodayDateValue();
+	const today = getBusinessToday();
+	const monthStart = `${today.slice(0, 7)}-01`;
 
 	const countVisits = (estado: string, desdeFecha: string) =>
 		supabase

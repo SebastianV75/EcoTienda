@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/features/auth/session";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getBusinessToday } from "@/lib/business-date";
 import { createQuotationFromVisita } from "./create-quotation-from-visita";
 import { getVisitSaveRedirectPath } from "./visit-save-redirect";
 import {
@@ -84,7 +85,7 @@ export async function saveVisitaMinisplitAction(
 		trabajo_id: trabajoId,
 		execution_date: normalizeExecutionDate(
 			existingText(existingVisita, "execution_date", ""),
-			new Date().toISOString().slice(0, 10),
+			getBusinessToday(),
 		),
 		contact_name: existingText(existingVisita, "contact_name", contactName),
 		contact_phone: existingText(existingVisita, "contact_phone", contactPhone),

@@ -8,6 +8,7 @@ import {
 
 import { getContractTemplateBytes } from "./contract-template";
 import { defaultCompanySettings } from "@/features/settings/defaults";
+import { getBusinessToday } from "@/lib/business-date";
 
 export type ContractPdfData = {
 	clientName: string;
@@ -179,7 +180,7 @@ export async function generateContractPdf(
 			width,
 			height,
 		});
-		const signedAt = data.signedAt ? formatContractDate(data.signedAt.slice(0, 10)) : "";
+		const signedAt = data.signedAt ? formatContractDate(getBusinessToday(new Date(data.signedAt))) : "";
 		if (signedAt) {
 			drawFittedText(fourthPage, font, `Firma electrónica: ${signedAt}`, {
 				x: 78,
