@@ -11,3 +11,7 @@ export async function requireUser() {
 export async function requireRole() {
 	return getCurrentUser();
 }
+
+export async function getLinkedWorker() {
+	return globalThis.__ecotiendaWorker ?? null;
+}

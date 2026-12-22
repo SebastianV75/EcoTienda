@@ -28,6 +28,17 @@ function hasPayload(value: Record<string, unknown>): boolean {
 	return Object.keys(value).length > 0;
 }
 
+/** La visita ya se guardó y el trabajo espera su cotización. */
+export function needsVisitQuotation(
+	trabajo: Pick<Trabajo, "status" | "current_stage" | "visita_completed_at">,
+): boolean {
+	return (
+		trabajo.status !== "archived" &&
+		trabajo.current_stage === "cotizacion" &&
+		Boolean(trabajo.visita_completed_at)
+	);
+}
+
 export function isTrabajoStage(value: string): value is TrabajoStage {
 	return (trabajoStageOrder as readonly string[]).includes(value);
 }

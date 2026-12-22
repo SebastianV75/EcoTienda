@@ -10,8 +10,11 @@ import {
 	normalizeQuotationItems,
 	toQuotationItemRows,
 } from "@/features/quotations/quotation-items";
+import { getVisitContact } from "./visit-contact";
 
-type VisitaPayload = {
+const MAX_NUMBER_ATTEMPTS = 3;
+
+export type VisitaPayload = {
 	trabajo_id: string;
 	contact_name: string;
 	contact_phone: string;
@@ -55,8 +58,28 @@ export async function createQuotationFromVisita(
 			return { quotationId: existingQuotation.id, error: null };
 		}
 
-		// Generar número de cotización
-		const quotationNumber = await generateQuotationNumber();
+		// El técnico puede dejar el nombre en blanco: se usa el de la agenda para que
+		// la cotización diga de quién es.
+		const { data: trabajo, error: trabajoError } = await supabase
+			.from("trabajos")
+			.select("status, intake_name, agenda:trabajo_agenda_stage(contact_name)")
+			.eq("id", visita.trabajo_id)
+			.maybeSingle();
+
+		if (trabajoError || !trabajo) {
+			return { quotationId: null, error: "No se pudo consultar el trabajo." };
+		}
+		if (trabajo.status === "archived") {
+			return { quotationId: null, error: "El trabajo está archivado." };
+		}
+
+		const agenda = Array.isArray(trabajo.agenda)
+			? trabajo.agenda[0]
+			: trabajo.agenda;
+		const contactName =
+			visita.contact_name.trim() ||
+			getVisitContact({ intake_name: trabajo.intake_name, agenda }).name ||
+			"";
 
 		// Generar datos autocompletados
 		const generatedItems = generateQuotationItemsFromVisita(visita);
@@ -66,32 +89,34 @@ export async function createQuotationFromVisita(
 		}
 
 		const items = itemsResult.items;
-		const termsAndConditions = generateTermsFromVisita(visita);
-		const projectName = generateProjectNameFromVisita(visita);
-
-		// Calcular totales
 		const { subtotal, total } = calculateQuotationTotals(items);
+		const draft = {
+			trabajo_id: visita.trabajo_id,
+			// La visita no captura proveedor y la columna es obligatoria. Queda vacío
+			// para que la oficina lo complete: el formulario lo exige al editar.
+			supplier_name: "",
+			project: generateProjectNameFromVisita({
+				...visita,
+				contact_name: contactName,
+			}),
+			terms_and_conditions: generateTermsFromVisita(visita),
+			subtotal,
+			total,
+			status: "draft",
+		};
 
-		// Crear la cotización
-		const { data: quotation, error: quotationError } = await supabase
-			.from("quotations")
-			.insert({
-				quotation_number: quotationNumber,
-				trabajo_id: visita.trabajo_id,
-				project: projectName,
-				terms_and_conditions: termsAndConditions,
-				subtotal,
-				total,
-				status: "draft",
-			})
-			.select("id")
-			.single();
+		let quotation: { id: string } | null = null;
+		for (let attempt = 1; !quotation; attempt++) {
+			const { data, error: quotationError } = await supabase
+				.from("quotations")
+				.insert({ ...draft, quotation_number: await generateQuotationNumber() })
+				.select("id")
+				.single();
 
-		if (quotationError || !quotation) {
-			console.error(
-				"[Visita→Cotización] Error creando cotización:",
-				quotationError,
-			);
+			if (data) {
+				quotation = data;
+				break;
+			}
 
 			// El índice único protege contra dos finalizaciones simultáneas.
 			// En ese caso, reutilizar la cotización que ganó la carrera.
@@ -105,12 +130,15 @@ export async function createQuotationFromVisita(
 				if (concurrentQuotation) {
 					return { quotationId: concurrentQuotation.id, error: null };
 				}
+
+				// Otra persona tomó el mismo número para otro trabajo: pedir uno nuevo.
+				if (attempt < MAX_NUMBER_ATTEMPTS) continue;
 			}
 
-			return {
-				quotationId: null,
-				error: quotationError?.message || "Error desconocido",
-			};
+			console.error("[Visita→Cotización] Error creando cotización:", {
+				code: quotationError?.code,
+			});
+			return { quotationId: null, error: "No se pudo crear la cotización." };
 		}
 
 		// Insertar items de la cotización

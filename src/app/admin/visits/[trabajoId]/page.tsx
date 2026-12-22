@@ -7,6 +7,9 @@ import { getAgendaItemById } from "@/features/agenda/data";
 import { VisitWorkerAssignmentForm } from "@/features/trabajos/components/visit-worker-assignment-form";
 import { loadAuthorizedVisitWork } from "@/features/trabajos/visit-access";
 import { VisitContactDetails } from "@/features/trabajos/components/visit-contact-details";
+import { VisitQuotationNotice } from "@/features/trabajos/components/visit-quotation-notice";
+import { getQuotationByTrabajoId } from "@/features/quotations/data";
+import { needsVisitQuotation } from "@/features/trabajos/rules";
 import { getVisitContact } from "@/features/trabajos/visit-contact";
 import { getActiveWorkers } from "@/features/workers/data";
 
@@ -96,6 +99,10 @@ export default async function WorkVisitHubPage({
 
 	const contact = getVisitContact(work);
 	const visitTitle = contact.name || "Visita técnica";
+	const isAwaitingQuotation = needsVisitQuotation(work);
+	const quotation = isAwaitingQuotation
+		? await getQuotationByTrabajoId(trabajoId)
+		: null;
 
 	return (
 		<AppShell
@@ -105,6 +112,12 @@ export default async function WorkVisitHubPage({
 			email={user.email}
 		>
 			<div className="space-y-4">
+				{isAwaitingQuotation ? (
+					<VisitQuotationNotice
+						trabajoId={trabajoId}
+						hasQuotation={Boolean(quotation)}
+					/>
+				) : null}
 <section className="rounded-panel border border-[var(--border-soft)] bg-white p-5 shadow-panel sm:p-6">
 						<p className="text-xs font-semibold uppercase tracking-eyebrow text-[var(--brand-strong)]">
 						Visita técnica
@@ -151,7 +164,7 @@ export default async function WorkVisitHubPage({
 						<VisitContactDetails contact={contact} />
 					</div>
 
-					{work.visita ? (
+					{work.visita && !isAwaitingQuotation ? (
 						<p className="mt-4 text-sm font-medium text-[var(--brand-deep)]">
 							Visita ya iniciada.
 						</p>
