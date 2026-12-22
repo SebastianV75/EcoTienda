@@ -266,6 +266,7 @@ insert into storage.objects(bucket_id, name) values ('visita-images', '${visit}/
 			["confirmed", newQuotation(done, { status: "'accepted'" })],
 			["sent", newQuotation(done, { status: "'sent'" })],
 			["with supplier", newQuotation(done, { supplier_name: "'X'" })],
+			["with a file link", newQuotation(done, { pdf_url: "'https://example.test'" })],
 		]) {
 			assert.equal(await as("assigned", sql), "denied", why);
 		}
@@ -284,6 +285,36 @@ insert into storage.objects(bucket_id, name) values ('visita-images', '${visit}/
 		assert.equal(await as("unassigned", remove, { setup }), 0);
 		assert.equal(await as("assigned", remove, { setup: `${setup}; ${items}` }), 0);
 		assert.equal(await as("assigned", `update public.quotations set status = 'accepted' where id = '${draft}'`, { setup }), 0);
+	});
+
+	test("withdrawing a draft does not delete it if the office is saving it", async () => {
+		const draft = id("c3");
+		const claims = (user) =>
+			`select set_config('request.jwt.claims', '${JSON.stringify({ sub: users[user].sub, app_metadata: { role: users[user].role } })}', false) \\g /dev/null
+set role authenticated;`;
+		await psql(["-c", newQuotation(done, { id: `'${draft}'` })]);
+		const session = (script) =>
+			new Promise((resolve, reject) => {
+				const child = execFile("psql", ["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", connectionTo(database)], (error, stdout) =>
+					error ? reject(error) : resolve(stdout.trim()),
+				);
+				child.stdin.end(script);
+			});
+		const office = session(`${claims("admin")}
+begin;
+select public.save_quotation_draft('${draft}', '${done}', null, 'Supplier', 'Client', 'accepted', null, null, null, '[{"product_name":"a","quantity":1,"unit_price":5}]') \\g /dev/null
+select pg_sleep(1.5) \\g /dev/null
+commit;`);
+		// Wait until the office holds the row.
+		for (let i = 0; i < 100; i++) {
+			if ((await psql(["-c", "select count(*) from pg_stat_activity where datname = current_database() and query like '%pg_sleep(1.5)%' and pid <> pg_backend_pid()"])) !== "0") break;
+		}
+		const deleted = await session(`${claims("assigned")}
+with changed as (delete from public.quotations where id = '${draft}' returning 1) select count(*) from changed;`);
+		await office;
+		assert.equal(deleted, "0");
+		assert.equal(await psql(["-c", `select status from public.quotations where id = '${draft}'`]), "accepted");
+		await psql(["-c", `delete from public.quotations where id = '${draft}'`]);
 	});
 
 	test("a technician cannot touch a quotation of the office", async () => {

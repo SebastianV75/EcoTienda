@@ -159,6 +159,8 @@ with check (
   or (
     status = 'draft'
     and btrim(coalesce(supplier_name, '')) = ''
+    and client_id is null
+    and pdf_url is null
     and app_private.technician_can_quote_visit(trabajo_id)
   )
 );
@@ -180,7 +182,13 @@ for delete
 to authenticated
 using (
   (select app_private.current_worker_role()) in ('admin', 'administrative')
-  or app_private.technician_can_fill_quotation(id)
+  or (
+    -- The function reads the state from when the delete started. These columns are
+    -- checked again if it had to wait for the office to save the quotation.
+    status = 'draft'
+    and btrim(coalesce(supplier_name, '')) = ''
+    and app_private.technician_can_fill_quotation(id)
+  )
 );
 
 drop policy if exists "technicians only fill their visit quotation" on public.quotation_items;
