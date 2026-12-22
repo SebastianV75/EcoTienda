@@ -11,6 +11,7 @@ import {
 	useUploadTracker,
 } from "./components/upload-tracker";
 import { VisitSubmitButton } from "./components/visit-submit-button";
+import { VisitField } from "./components/visit-field";
 import { useVisitDraftAction, useVisitDraftValue } from "./components/visit-draft";
 import { GoogleMapsPicker } from "./components/google-maps-picker";
 import { ToggleGroup } from "./components/toggle-group";
@@ -41,23 +42,8 @@ function SectionHeader({ children }: { children: React.ReactNode }) {
 	);
 }
 
-function FieldLabel({
-	children,
-	required,
-}: {
-	children: React.ReactNode;
-	required?: boolean;
-}) {
-	return (
-		<label className="flex items-center gap-1 text-sm font-medium text-[var(--brand-deep)]">
-			{children}
-			{required && <span className="text-rose-500">•</span>}
-		</label>
-	);
-}
-
 function sectionFieldClass() {
-	return "w-full rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300";
+	return "w-full min-w-0 rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300";
 }
 
 export function VisitaPanelesForm({
@@ -85,115 +71,111 @@ export function VisitaPanelesForm({
 				<div className="space-y-5">
 					<SectionHeader>Datos Generales del Cliente</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5">
-							<FieldLabel required>Fecha de realización</FieldLabel>
+						<VisitField label="Fecha de realización" htmlFor="execution_date" required>
 							<DateTimePicker name="execution_date" />
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Nombre de cliente</FieldLabel>
+						<VisitField label="Nombre de cliente" htmlFor="contact_name">
 							<input
+								id="contact_name"
 								type="text"
 								name="contact_name"
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Teléfono</FieldLabel>
+						<VisitField label="Teléfono" htmlFor="contact_phone">
 							<input
-								type="text"
+								id="contact_phone"
+								type="tel"
 								name="contact_phone"
+								autoComplete="off"
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Correo electrónico</FieldLabel>
+						<VisitField label="Correo electrónico" htmlFor="email">
 							<input
+								id="email"
 								type="email"
 								name="email"
+								autoComplete="off"
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5 md:col-span-2">
-							<FieldLabel>Ubicación</FieldLabel>
+						<VisitField label="Ubicación" className="md:col-span-2">
 							<GoogleMapsPicker
 								name="location"
 								googleMapsApiKey={googleMapsApiKey}
 							/>
-						</div>
+						</VisitField>
 					</div>
 				</div>
 
 				<div className="space-y-5">
 					<SectionHeader>Información del Proyecto / Cotización</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5">
-							<FieldLabel>Recibo de luz</FieldLabel>
+						<VisitField label="Recibo de luz">
 							<ImageUpload
 								name="utility_bill"
 								trabajoId={trabajoId}
 								fieldName="utility_bill"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Paquete de interés</FieldLabel>
+						<VisitField label="Paquete de interés" htmlFor="interest_package">
 							<input
+								id="interest_package"
 								type="text"
 								name="interest_package"
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5 md:col-span-2">
-							<FieldLabel>Tipo de cotización</FieldLabel>
+						<VisitField label="Tipo de cotización" className="md:col-span-2">
 							<SurveySelect
 								name="quotation_type"
 								options={["De contado", "Precio de lista", "Plan 50/50"]}
 							/>
-						</div>
+						</VisitField>
 					</div>
 				</div>
 
 				<div className="space-y-5">
 					<SectionHeader>Lógica Condicional (Minisplits)</SectionHeader>
 					<div className="space-y-4">
-						<div className="space-y-2.5">
-							<FieldLabel>¿Con minisplits?</FieldLabel>
+						<VisitField label="¿Con minisplits?">
 							<SurveySelect
 								name="has_minisplit"
 								options={["Si", "No"]}
 								onChange={setHasMinisplit}
 							/>
-						</div>
+						</VisitField>
 
 						{hasMinisplit === "Si" && (
 							<div className="grid gap-4 md:grid-cols-2">
-								<div className="space-y-2.5">
-									<FieldLabel>Especificaciones de minisplit</FieldLabel>
+								<VisitField label="Especificaciones de minisplit" htmlFor="minisplit_specs">
 									<input
+										id="minisplit_specs"
 										type="text"
 										name="minisplit_specs"
 										placeholder="Escribe aquí"
 										className={sectionFieldClass()}
 									/>
-								</div>
+								</VisitField>
 
-								<div className="space-y-2.5">
-									<FieldLabel>Foto de donde va el minisplit</FieldLabel>
+								<VisitField label="Foto de donde va el minisplit">
 									<ImageUpload
 										name="minisplit_photo"
 										trabajoId={trabajoId}
 										fieldName="minisplit_photo"
 									/>
-								</div>
+								</VisitField>
 							</div>
 						)}
 					</div>
@@ -204,26 +186,23 @@ export function VisitaPanelesForm({
 						Evidencia Fotográfica y Detalles Técnicos (Casa y Medidor)
 					</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5">
-							<FieldLabel>Hojas de visita</FieldLabel>
+						<VisitField label="Hojas de visita">
 							<ImageUpload
 								name="hojas_visita"
 								trabajoId={trabajoId}
 								fieldName="hojas_visita"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen de casa</FieldLabel>
+						<VisitField label="Imagen de casa">
 							<ImageUpload
 								name="house_image"
 								trabajoId={trabajoId}
 								fieldName="house_image"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Orientación</FieldLabel>
+						<VisitField label="Orientación">
 							<DropdownSelect
 								name="orientation"
 								options={[
@@ -238,159 +217,142 @@ export function VisitaPanelesForm({
 								]}
 								description="viendo la casa de la puerta hacia la calle"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Pisos</FieldLabel>
+						<VisitField label="Pisos">
 							<ToggleGroup name="floors" options={["1", "2"]} />
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen del medidor de lejos</FieldLabel>
+						<VisitField label="Imagen del medidor de lejos">
 							<ImageUpload
 								name="meter_far"
 								trabajoId={trabajoId}
 								fieldName="meter_far"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen de medidor de cerca</FieldLabel>
+						<VisitField label="Imagen de medidor de cerca">
 							<ImageUpload
 								name="meter_close"
 								trabajoId={trabajoId}
 								fieldName="meter_close"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Voltaje</FieldLabel>
+						<VisitField label="Voltaje">
 							<ToggleGroup name="voltage" options={["110v", "220v"]} />
 							<p className="text-xs text-[var(--muted)]">
 								En el medidor dice 1F o 2F
 							</p>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Medidor</FieldLabel>
+						<VisitField label="Medidor">
 							<ToggleGroup
 								name="meter_position"
 								options={["Da a la calle", "Adentro del barandal"]}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Tiene mufa</FieldLabel>
+						<VisitField label="Tiene mufa">
 							<ToggleGroup name="has_mufa" options={["Si", "No"]} />
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen de centro de carga</FieldLabel>
+						<VisitField label="Imagen de centro de carga">
 							<ImageUpload
 								name="load_center"
 								trabajoId={trabajoId}
 								fieldName="load_center"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen de subida eléctrica</FieldLabel>
+						<VisitField label="Imagen de subida eléctrica">
 							<ImageUpload
 								name="electrical_rise"
 								trabajoId={trabajoId}
 								fieldName="electrical_rise"
 							/>
-						</div>
+						</VisitField>
 					</div>
 				</div>
 
 				<div className="space-y-5">
 					<SectionHeader>Inspección del Techo y Estructura</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5">
-							<FieldLabel>Tiene escalera marina</FieldLabel>
+						<VisitField label="Tiene escalera marina">
 							<ToggleGroup name="has_marine_ladder" options={["Si", "No"]} />
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen del techo</FieldLabel>
+						<VisitField label="Imagen del techo">
 							<ImageUpload
 								name="roof_image"
 								trabajoId={trabajoId}
 								fieldName="roof_image"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Material del techo</FieldLabel>
+						<VisitField label="Material del techo">
 							<SurveySelect
 								name="roof_material"
 								options={["Losa", "Lámina", "Madera"]}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Tipo de aislamiento</FieldLabel>
+						<VisitField label="Tipo de aislamiento">
 							<DropdownSelect
 								name="insulation_type"
 								options={["Ninguno", "Básico", "Térmico", "Impermeable"]}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen de sombreado 1</FieldLabel>
+						<VisitField label="Imagen de sombreado 1">
 							<ImageUpload
 								name="shading_1"
 								trabajoId={trabajoId}
 								fieldName="shading_1"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Imagen de sombreado 2</FieldLabel>
+						<VisitField label="Imagen de sombreado 2">
 							<ImageUpload
 								name="shading_2"
 								trabajoId={trabajoId}
 								fieldName="shading_2"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Medidas del techo</FieldLabel>
+						<VisitField label="Medidas del techo">
 							<ImageUpload
 								name="roof_measurements"
 								trabajoId={trabajoId}
 								fieldName="roof_measurements"
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5">
-							<FieldLabel>Tipo de estructura</FieldLabel>
+						<VisitField label="Tipo de estructura">
 							<SurveySelect
 								name="structure_type"
 								options={["1 nivel", "2 niveles", "Ambos"]}
 							/>
-						</div>
+						</VisitField>
 					</div>
 				</div>
 
 				<div className="space-y-5">
 					<SectionHeader>Cierre del Formulario</SectionHeader>
 					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-2.5 md:col-span-2">
-							<FieldLabel>Notas adicionales</FieldLabel>
+						<VisitField label="Notas adicionales" htmlFor="notes" className="md:col-span-2">
 							<textarea
+								id="notes"
 								name="notes"
 								rows={3}
 								placeholder="Escribe aquí"
 								className={sectionFieldClass()}
 							/>
-						</div>
+						</VisitField>
 
-						<div className="space-y-2.5 md:col-span-2">
-							<FieldLabel>Cliente (firma)</FieldLabel>
+						<VisitField label="Cliente (firma)" className="md:col-span-2">
 							<SignaturePad name="signature" />
-						</div>
+						</VisitField>
 					</div>
 				</div>
 			</UploadTrackerProvider>
