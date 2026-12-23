@@ -280,3 +280,15 @@ test("dos personas que reemplazan un enlace viejo a la vez dejan un solo enlace,
 	assert.match((await answer.json()).error, /Ya existe un enlace de firma activo/);
 	assert.deepEqual(statuses(rows), ["revoked", "pending"]);
 });
+
+test("consultar el estado vence solo el enlace que se leyó, no uno nuevo", async () => {
+	const { rows, hooks } = useLinkTable([{ id: "viejo", expires_at: new Date(Date.now() - 1000).toISOString() }]);
+	hooks.afterRead = (reads) => {
+		if (reads !== 1) return;
+		Object.assign(rows[0], { status: "expired" });
+		rows.push({ ...rows[0], id: "de-otra-persona", status: "pending" });
+	};
+	const answer = await linkState(new Request("https://example.test"), { params: Promise.resolve({ id: "t1" }) });
+	assert.equal((await answer.json()).request.id, "viejo");
+	assert.deepEqual(statuses(rows), ["expired", "pending"]);
+});
