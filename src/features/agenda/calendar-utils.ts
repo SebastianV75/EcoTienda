@@ -23,6 +23,8 @@ export function getMonthRange(year: number, month: number) {
 		lastDay,
 		firstDayIso: toIsoDate(firstDay),
 		lastDayIso: toIsoDate(lastDay),
+		/** Límite para fechas con hora: `lastDayIso` es el inicio del último día. */
+		nextMonthIso: toIsoDate(toUtcDate(year, month, 1)),
 	};
 }
 
