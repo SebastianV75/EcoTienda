@@ -705,7 +705,7 @@ export async function saveTrabajoVentaAction(
 	if (isSaleBeingClosed(saleStageSnapshot)) {
 		return {
 			error:
-				"Esta venta se está cerrando en otra pantalla, así que no se guardó la tuya. Espera dos minutos, recarga la página y revísala.",
+				"Ya hay un cierre de esta venta en curso, así que no se guardó este. Espera dos minutos, recarga la página y revísala.",
 			success: null,
 		};
 	}

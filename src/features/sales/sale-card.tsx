@@ -370,9 +370,10 @@ export function SaleCard({ sale }: SaleCardProps) {
 				)}
 				{!sale.completed && !isZeroTotal && changedSinceConfirmed && (
 					<p className="text-sm text-amber-800">
-						La cotización cambió después de confirmarse: era de{" "}
-						{formatAmount(sale.confirmed_amount ?? 0)} y ahora es de{" "}
-						{formatAmount(amount)}. La venta se cerrará con el monto nuevo.
+						El monto guardado era de{" "}
+						{formatAmount(sale.confirmed_amount ?? 0)} y la cotización es de{" "}
+						{formatAmount(amount)}. La venta se cerrará con el monto de la
+						cotización.
 					</p>
 				)}
 				{state.error && (

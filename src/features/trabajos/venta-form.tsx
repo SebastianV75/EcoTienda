@@ -160,8 +160,8 @@ export function VentaForm({
 
 			{changedSinceConfirmed && !isZeroTotal ? (
 				<p className="text-sm text-amber-800">
-					La cotización cambió después de confirmarse: era de{" "}
-					{formatAmount(savedAmount)} y ahora es de {formatAmount(seenTotal)}.
+					El monto guardado era de {formatAmount(savedAmount)} y la cotización es
+					de {formatAmount(seenTotal)}.
 					Revisa el monto acordado antes de cerrar la venta.
 				</p>
 			) : null}

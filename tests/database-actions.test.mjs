@@ -752,7 +752,7 @@ test("dos personas cierran a la vez: la segunda no pisa a la primera", async () 
 			},
 		});
 		const first = await confirmSaleAction(saleState, saleForm("1000"));
-		assert.match((await second).error, /se está cerrando en otra pantalla/);
+		assert.match((await second).error, /Ya hay un cierre de esta venta en curso/);
 		assert.equal(db.trabajo_sale_stage[0].agreed_amount, 1000);
 		assert.equal(first.quotationTotal, newTotal === 1000 ? undefined : 1500);
 		assert.equal(isOpen(db), newTotal !== 1000);
