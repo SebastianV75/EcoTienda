@@ -335,18 +335,36 @@ async function undoSaleClose(
 		return false;
 	};
 
-	const { error: trabajoError } = await supabase
+	const { error: trabajoError, count: reopened } = await supabase
 		.from("trabajos")
-		.update({
-			current_stage: trabajo.current_stage,
-			venta_completed_at: trabajo.venta_completed_at,
-			...(trabajo.status === "lost" ? { status: "lost" } : {}),
-		})
+		.update(
+			{
+				current_stage: trabajo.current_stage,
+				venta_completed_at: trabajo.venta_completed_at,
+			},
+			{ count: "exact" },
+		)
 		.eq("id", trabajo.id)
 		.eq("venta_completed_at", completedAt);
 
 	// Con el trabajo todavía cerrado, su venta debe conservar los datos.
 	if (trabajoError) return fail(trabajoError);
+
+	// El cierre le quitó la marca de no realizada. Si mientras tanto lo archivaron,
+	// sigue archivado y la marca vuelve al restaurarlo.
+	if (reopened && trabajo.status === "lost") {
+		for (const [status, mark] of [
+			["open", { status: "lost" }],
+			["archived", { archived_previous_status: "lost" }],
+		] as const) {
+			const { error } = await supabase
+				.from("trabajos")
+				.update(mark)
+				.eq("id", trabajo.id)
+				.eq("status", status);
+			if (error) return fail(error);
+		}
+	}
 
 	if (!saleStage) {
 		const { error } = await supabase
@@ -710,7 +728,8 @@ export async function saveTrabajoVentaAction(
 		return { error: ARCHIVED_WORK_ERROR, success: null };
 	}
 
-	if (trabajoSnapshot?.venta_completed_at && saleStageSnapshot) {
+	// Con una sola de las dos fechas el cierre quedó a medias, y se puede completar.
+	if (trabajoSnapshot?.venta_completed_at && saleStageSnapshot?.completed_at) {
 		const amount = Number(saleStageSnapshot.agreed_amount);
 		return {
 			error: `Esta venta ya estaba cerrada por ${formatAmount(amount)}, así que no se guardó este cierre.`,

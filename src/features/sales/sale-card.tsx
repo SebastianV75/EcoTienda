@@ -62,8 +62,11 @@ export function SaleCard({ sale }: SaleCardProps) {
 	const [newTotal, setNewTotal] = useState<{ was: number; is: number }>();
 
 	// La tarjeta pudo quedarse vieja: si el servidor avisó que la venta ya se cerró o
-	// se marcó como no realizada, se muestra como quedó.
-	const { closedSale, isMarkedLost } = state;
+	// se marcó como no realizada, se muestra como quedó, hasta que la página traiga
+	// datos nuevos.
+	const [answeredSale, setAnsweredSale] = useState(sale);
+	const { closedSale, isMarkedLost }: Partial<SaleActionState> =
+		answeredSale === sale ? state : {};
 	const completed = sale.completed || closedSale !== undefined;
 	const isOpen = !completed && !isMarkedLost;
 	const confirmedOn = closedSale?.confirmedOn ?? sale.confirmed_on;
@@ -102,6 +105,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 				formData,
 			);
 			setState(result);
+			setAnsweredSale(sale);
 			if (result.quotationTotal !== undefined) {
 				setNewTotal({ was: sale.quotation_amount, is: result.quotationTotal });
 			}
@@ -126,6 +130,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 				formData,
 			);
 			setState(result);
+			setAnsweredSale(sale);
 
 			if (!result.error) {
 				router.refresh();
