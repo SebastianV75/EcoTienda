@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { generateContractPdf, getContractFilename, type ContractPdfData } from "@/features/documents/contract-pdf";
 import { isContractOutdated, loadContractAmount } from "@/features/documents/contract-amount";
+import { CONTRACT_ON_HOLD_FOR_CLIENT, getContractNameProblem } from "@/features/documents/contract-client-name";
 import { hashSigningToken, isSigningRequestOpen, SIGNING_BUCKET, validateSignatureDataUrl, validateSignerName } from "@/features/documents/contract-signing";
 
 export const runtime = "nodejs";
@@ -35,6 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   try { signature = validateSignatureDataUrl(body.signature); signerName = validateSignerName(body.signerName, snapshot.clientName); } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Datos inválidos." }, { status: 400 }); }
   const signatureHash = createHash("sha256").update(signature).digest("hex");
   if (signed) return answerSigned(data, signatureHash);
+  if (getContractNameProblem(snapshot.clientName)) return NextResponse.json({ error: CONTRACT_ON_HOLD_FOR_CLIENT }, { status: 409 });
   const current = await loadContractAmount(admin, data.trabajo_id);
   if (current.status === "unknown") return NextResponse.json({ error: "No se pudo comprobar el contrato. Intenta de nuevo." }, { status: 503 });
   if (current.status === "inactive") return NextResponse.json({ error: "Este contrato ya no está disponible. Comunícate con la persona de EcoTienda que te envió el enlace." }, { status: 410 });
@@ -74,6 +76,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     disposition = "attachment";
   } else {
     if (isContractOutdated(snapshot.agreedAmount, await loadContractAmount(admin, data.trabajo_id))) return NextResponse.json({ error: "El enlace no es válido o expiró." }, { status: 404 });
+    // Se abre como página: la del enlace muestra el aviso.
+    if (getContractNameProblem(snapshot.clientName)) return new NextResponse(null, { status: 303, headers: { Location: `/firma/${token}`, "Cache-Control": "private, no-store" } });
     bytes = await generateContractPdf(snapshot);
   }
   return new NextResponse(bytes as BodyInit, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${disposition}; filename="${getContractFilename(snapshot.clientName)}"`, "Cache-Control": "private, no-store" } });

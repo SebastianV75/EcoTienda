@@ -6,7 +6,10 @@ import {
 	getContractFilename,
 } from "@/features/documents/contract-pdf";
 import { loadContractAmount } from "@/features/documents/contract-amount";
-import { buildTrabajoPreviewSubject } from "@/features/documents/preview-data";
+import {
+	getContractClientName,
+	getContractNameProblem,
+} from "@/features/documents/contract-client-name";
 import { getTrabajoDocumentById } from "@/features/trabajos/data";
 import { getCompanySettings } from "@/features/settings/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -44,15 +47,23 @@ export async function GET(_request: Request, { params }: RouteContext) {
 		return NextResponse.json({ error: current.error }, { status: 409 });
 	}
 
-	const clientName = buildTrabajoPreviewSubject(
-		trabajo,
-		"carta-poder",
-	).full_name.trim();
+	const clientName = getContractClientName(trabajo);
 	if (!clientName) {
 		return NextResponse.json(
 			{ error: "El trabajo no tiene nombre de cliente." },
 			{ status: 422 },
 		);
+	}
+
+	if (getContractNameProblem(clientName)) {
+		// El enlace se abre como página: se regresa al trabajo, que dice qué corregir.
+		return new NextResponse(null, {
+			status: 303,
+			headers: {
+				Location: `/admin/trabajos/${id}?contrato=nombre#contrato`,
+				"Cache-Control": "private, no-store",
+			},
+		});
 	}
 
 	const { settings: company } = await getCompanySettings();

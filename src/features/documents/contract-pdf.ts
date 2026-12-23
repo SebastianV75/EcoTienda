@@ -11,6 +11,8 @@ import { defaultCompanySettings } from "@/features/settings/defaults";
 import { getBusinessToday } from "@/lib/business-date";
 import { toPrintableLine } from "@/lib/pdf-text";
 
+import { CONTRACT_NAME_FONT, getContractNameProblem } from "./contract-client-name";
+
 export type ContractPdfData = {
 	clientName: string;
 	companyName?: string;
@@ -98,9 +100,13 @@ function formatContractAmount(value: number): string {
 export async function generateContractPdf(
 	data: ContractPdfData,
 ): Promise<Uint8Array> {
+	// Quien lo llama ya lo comprobó y avisó; esto cuida las entradas que se agreguen.
+	const nameProblem = getContractNameProblem(data.clientName);
+	if (nameProblem) throw new Error(nameProblem);
+
 	const pdf = await PDFDocument.load(getContractTemplateBytes());
 	const font = await pdf.embedFont(StandardFonts.Helvetica);
-	const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
+	const boldFont = await pdf.embedFont(CONTRACT_NAME_FONT);
 	const pages = pdf.getPages();
 
 	if (pages.length !== 4) {

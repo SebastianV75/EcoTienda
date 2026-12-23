@@ -10,28 +10,54 @@ const PDF_TEXT_REPLACEMENTS: Record<string, string> = {
 	Ω: "ohm",
 };
 
-const fontCharacterSets = new WeakMap<PDFFont, Set<number>>();
+type FontCharacters = Pick<PDFFont, "getCharacterSet">;
+
+const fontCharacterSets = new WeakMap<FontCharacters, Set<number>>();
+
+function getFontCharacters(font: FontCharacters): Set<number> {
+	let supported = fontCharacterSets.get(font);
+	if (!supported) {
+		supported = new Set(font.getCharacterSet());
+		fontCharacterSets.set(font, supported);
+	}
+	return supported;
+}
+
+/** Cómo se escribe un carácter, o `null` si se pierde. */
+function toPrintableCharacter(
+	character: string,
+	supported: Set<number>,
+): string | null {
+	if (/\s/.test(character) || supported.has(character.codePointAt(0)!)) {
+		return character;
+	}
+	if (/[\p{M}\p{Cf}]/u.test(character)) return "";
+	return PDF_TEXT_REPLACEMENTS[character] ?? null;
+}
 
 /**
  * Las fuentes estándar del PDF no incluyen todos los caracteres (por ejemplo,
  * emojis) y uno solo impediría generar el documento.
  */
 function toPrintableText(text: string, font: PDFFont): string {
-	let supported = fontCharacterSets.get(font);
-	if (!supported) {
-		supported = new Set(font.getCharacterSet());
-		fontCharacterSets.set(font, supported);
-	}
-
+	const supported = getFontCharacters(font);
 	let printable = "";
 	for (const character of text.normalize("NFC")) {
-		if (/\s/.test(character) || supported.has(character.codePointAt(0)!)) {
-			printable += character;
-		} else if (!/[\p{M}\p{Cf}]/u.test(character)) {
-			printable += PDF_TEXT_REPLACEMENTS[character] ?? "?";
-		}
+		printable += toPrintableCharacter(character, supported) ?? "?";
 	}
 	return printable;
+}
+
+/** Los símbolos de `text` que se imprimirían como «?», completos y sin repetir. */
+export function findLostSymbols(text: string, font: FontCharacters): string[] {
+	const supported = getFontCharacters(font);
+	const symbols = new Intl.Segmenter("es").segment(text.normalize("NFC"));
+	const lost = Array.from(symbols, ({ segment }) => segment).filter((symbol) =>
+		Array.from(symbol).some(
+			(character) => toPrintableCharacter(character, supported) === null,
+		),
+	);
+	return [...new Set(lost)];
 }
 
 /** Texto imprimible, partido en los renglones que caben en `width`. */

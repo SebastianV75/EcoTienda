@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { requireRole } from "@/features/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getTrabajoDocumentById } from "@/features/trabajos/data";
-import { buildTrabajoPreviewSubject } from "@/features/documents/preview-data";
+import { getContractClientName, getContractNameProblem } from "@/features/documents/contract-client-name";
 import { getCompanySettings } from "@/features/settings/data";
 import { getContractFilename } from "@/features/documents/contract-pdf";
 import { isContractOutdated, loadContractAmount, needsNewSignature } from "@/features/documents/contract-amount";
@@ -13,6 +13,8 @@ export const dynamic = "force-dynamic";
 
 const ACTIVE_LINK_ERROR = "Ya existe un enlace de firma activo.";
 
+/** Un enlace creado antes de corregir el nombre tampoco se puede firmar. */
+const hasUnprintableName = (row: { contract_snapshot: unknown }) => Boolean(getContractNameProblem((row.contract_snapshot as { clientName?: string } | null)?.clientName ?? ""));
 const snapshotAmount = (row: { contract_snapshot: unknown }) => (row.contract_snapshot as { agreedAmount?: number }).agreedAmount;
 
 /** El último contrato firmado. Puede haber después un enlace nuevo, si cambió el monto. */
@@ -43,8 +45,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const expired = data.status === "pending" && new Date(data.expires_at).getTime() <= Date.now();
   if (expired) await admin.from("contract_signing_requests").update({ status: "expired" }).eq("id", data.id).eq("status", "pending");
   const outdated = data.status === "pending" && !expired && isContractOutdated(snapshotAmount(data), current);
+  const unprintable = data.status === "pending" && !expired && !outdated && hasUnprintableName(data);
   return NextResponse.json({
-    request: { id: data.id, status: expired ? "expired" : outdated ? "outdated" : data.status, expiresAt: data.expires_at },
+    request: { id: data.id, status: expired ? "expired" : outdated ? "outdated" : unprintable ? "unprintable" : data.status, expiresAt: data.expires_at },
     signed: signed?.signed_pdf_path ? { signerName: signed.signer_name, signedAt: signed.signed_at, amount: snapshotAmount(signed), outdated: needsNewSignature(snapshotAmount(signed), current) } : null,
   });
 }
@@ -62,14 +65,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: signed, error: signedError } = await getSignedContract(admin, id);
   if (signedError) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
   if (signed && !needsNewSignature(snapshotAmount(signed), current)) return NextResponse.json({ error: "El contrato ya está firmado.", conflict: true }, { status: 409 });
+  const clientName = getContractClientName(trabajo);
+  const nameProblem = getContractNameProblem(clientName);
+  if (nameProblem) return NextResponse.json({ error: nameProblem, invalidName: true }, { status: 422 });
   if (existing) {
     const expired = new Date(existing.expires_at).getTime() <= Date.now();
-    const outdated = isContractOutdated(snapshotAmount(existing), current);
+    const outdated = isContractOutdated(snapshotAmount(existing), current) || hasUnprintableName(existing);
     if (!expired && !outdated) return NextResponse.json({ error: ACTIVE_LINK_ERROR, conflict: true }, { status: 409 });
     // Solo el que se leyó: otra persona pudo reemplazarlo ya por uno nuevo y haberlo enviado.
     await admin.from("contract_signing_requests").update(expired ? { status: "expired" } : { status: "revoked", revoked_at: new Date().toISOString() }).eq("id", existing.id).eq("status", "pending");
   }
-  const clientName = buildTrabajoPreviewSubject(trabajo, "carta-poder").full_name.trim();
   const agreedAmount = current.amount;
   if (!clientName || !Number.isFinite(agreedAmount) || agreedAmount < 0) return NextResponse.json({ error: "El contrato no tiene datos completos." }, { status: 422 });
   const { settings: company } = await getCompanySettings();
