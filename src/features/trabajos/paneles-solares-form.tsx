@@ -100,6 +100,8 @@ export function PanelesSolaresForm({
 						<VisitField label="Ubicación" className="md:col-span-2">
 							<GoogleMapsPicker
 								name="location"
+								addressName="location_address"
+								keepPinnedCoordinates
 								googleMapsApiKey={googleMapsApiKey}
 							/>
 						</VisitField>

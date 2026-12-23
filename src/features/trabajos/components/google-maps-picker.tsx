@@ -8,6 +8,9 @@ export type GoogleMapsLocation = {
 	coordinates: string;
 };
 
+const MAP_UNAVAILABLE =
+	"El mapa no está disponible. Escribe la dirección o usa «Mi ubicación».";
+
 type GoogleMapsPickerProps = {
 	name: string;
 	addressName?: string;
@@ -15,6 +18,8 @@ type GoogleMapsPickerProps = {
 	defaultAddress?: string;
 	label?: string;
 	googleMapsApiKey?: string | null;
+	/** Escribir la dirección no borra el punto tomado con el GPS o puesto en el mapa. */
+	keepPinnedCoordinates?: boolean;
 	onLocationChangeAction?: (location: GoogleMapsLocation) => void;
 };
 
@@ -196,13 +201,17 @@ export function GoogleMapsPicker({
 	defaultAddress = "",
 	label = "📍 Seleccionar ubicación en el mapa",
 	googleMapsApiKey = null,
+	keepPinnedCoordinates = false,
 	onLocationChangeAction,
 }: GoogleMapsPickerProps) {
 	const defaultValue = useVisitDraftValue(name, initialCoordinates);
+	const initialAddress = useVisitDraftValue(addressName ?? "", defaultAddress);
 	const searchId = useId();
-	const [address, setAddress] = useState(defaultAddress);
+	const [address, setAddress] = useState(initialAddress);
 	const [coordinates, setCoordinates] = useState(defaultValue);
-	const addressRef = useRef(defaultAddress);
+	const addressRef = useRef(initialAddress);
+	// Las coordenadas de una sugerencia, en cambio, dejan de valer al cambiar el texto.
+	const pinnedCoordinatesRef = useRef(keepPinnedCoordinates ? defaultValue : "");
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [mapLoaded, setMapLoaded] = useState(false);
@@ -225,15 +234,23 @@ export function GoogleMapsPicker({
 		[onLocationChangeAction],
 	);
 
+	const notifyTypedAddress = useCallback(
+		(nextAddress: string) => {
+			notifyLocationChange(nextAddress, pinnedCoordinatesRef.current);
+		},
+		[notifyLocationChange],
+	);
+
 	const notifyCoordinatesChange = useCallback(
 		(nextCoordinates: string) => {
+			if (keepPinnedCoordinates) pinnedCoordinatesRef.current = nextCoordinates;
 			setCoordinates(nextCoordinates);
 			onLocationChangeAction?.({
 				address: addressRef.current,
 				coordinates: nextCoordinates,
 			});
 		},
-		[onLocationChangeAction],
+		[keepPinnedCoordinates, onLocationChangeAction],
 	);
 
 	const getCurrentPosition = useCallback((): Promise<GeolocationPosition> => {
@@ -339,26 +356,26 @@ export function GoogleMapsPicker({
 						const lng = place.geometry.location.lng();
 						map.panTo(place.geometry.location);
 						marker.setPosition(place.geometry.location);
+						pinnedCoordinatesRef.current = "";
 						notifyLocationChange(selectedAddress, `${lat},${lng}`);
 						return;
 					}
 
-					notifyLocationChange(selectedAddress, "");
+					notifyTypedAddress(selectedAddress);
 				});
 			}
 
 			setError(null);
 		} catch (err) {
 			console.error("Error inicializando mapa:", err);
-			setError(
-				"Error al inicializar el mapa. Verifica la consola para más detalles.",
-			);
+			setError(MAP_UNAVAILABLE);
 		}
 	}, [
 		defaultValue,
 		getCurrentPosition,
 		notifyCoordinatesChange,
 		notifyLocationChange,
+		notifyTypedAddress,
 	]);
 
 	useEffect(() => {
@@ -370,7 +387,7 @@ export function GoogleMapsPicker({
 
 		if (!apiKey) {
 			window.setTimeout(() => {
-				setError("Google Maps API key no configurada en .env.local");
+				setError(MAP_UNAVAILABLE);
 			}, 0);
 			return;
 		}
@@ -389,9 +406,7 @@ export function GoogleMapsPicker({
 				.catch((error) => {
 					if (cancelled) return;
 					console.error("Error cargando Google Maps:", error);
-					setError(
-						"No se pudo cargar Google Maps. Verifica tu API key o recarga la página.",
-					);
+					setError(MAP_UNAVAILABLE);
 				})
 				.finally(() => {
 					if (!cancelled) setIsLoading(false);
@@ -455,7 +470,7 @@ export function GoogleMapsPicker({
 						type="text"
 						value={address}
 						placeholder="Buscar dirección..."
-						onChange={(event) => notifyLocationChange(event.target.value, "")}
+						onChange={(event) => notifyTypedAddress(event.target.value)}
 						onKeyDown={(event) => {
 							if (event.key === "Enter") {
 								event.preventDefault();
