@@ -161,7 +161,7 @@ export async function restoreTrabajoAction(
 	}
 
 	const restoredStatus = getRestoredTrabajoStatus(trabajo.archived_previous_status);
-	const { data: updatedTrabajo, error: updateError } = await supabase
+	const restore = supabase
 		.from("trabajos")
 		.update({
 			status: restoredStatus,
@@ -171,7 +171,14 @@ export async function restoreTrabajoAction(
 			archived_previous_status: null,
 		})
 		.eq("id", trabajoId)
-		.eq("status", "archived")
+		.eq("status", "archived");
+	// Solo si el estado anterior sigue siendo el que se leyó: al deshacer el cierre de una
+	// venta no realizada, su marca se guarda ahí.
+	const { data: updatedTrabajo, error: updateError } = await (
+		trabajo.archived_previous_status === null
+			? restore.is("archived_previous_status", null)
+			: restore.eq("archived_previous_status", trabajo.archived_previous_status)
+	)
 		.select("id")
 		.maybeSingle();
 
@@ -216,7 +223,7 @@ export async function restoreTrabajoAction(
 			};
 		}
 
-		revalidateTrabajoArchivePaths(trabajoId);
+		// Sin revalidar: la página nueva ya no tendría la tarjeta que muestra este aviso.
 		return {
 			error: "No se pudo registrar la restauración. Recarga la página para ver cómo quedó el trabajo.",
 			success: null,

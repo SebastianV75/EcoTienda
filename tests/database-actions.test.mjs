@@ -1011,6 +1011,23 @@ test("deshacer una restauración no pisa lo que otra persona cambió, ni afirma 
 	assert.equal(db.trabajos[0].status, "open");
 });
 
+test("si la marca de venta perdida llega mientras se restaura, no se olvida", async () => {
+	for (const previous of ["open", null]) {
+		const { db, restore } = openArchivedDatabase();
+		db.trabajos[0].archived_previous_status = previous;
+		const { from } = globalThis.__deleteTestClient;
+		let uses = 0;
+		globalThis.__deleteTestClient.from = (table) => {
+			if (table === "trabajos" && ++uses === 2) db.trabajos[0].archived_previous_status = "lost";
+			return from(table);
+		};
+		assert.match((await restore()).error, /Inténtalo de nuevo/);
+		assert.deepEqual(archiveOf(db), archived);
+		await restore();
+		assert.equal(db.trabajos[0].status, "lost");
+	}
+});
+
 test("los descargables de un trabajo archivado no se completan desde una pestaña vieja", async () => {
 	const form = new FormData();
 	form.set("trabajo_id", "t1");
