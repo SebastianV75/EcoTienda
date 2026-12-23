@@ -35,7 +35,7 @@ export function ContractClientNameForm({
 	return (
 		<Alert variant="warning" className="w-full">
 			<p className="font-semibold">Corrige el nombre para generar el contrato</p>
-			<p className="mt-1">{problem} Hasta corregirlo no se puede descargar ni firmar.</p>
+			<p className="mt-1">{problem}</p>
 			<form action={formAction} className="mt-3 space-y-2">
 				<input type="hidden" name="trabajo_id" value={trabajoId} />
 				<label htmlFor={inputId} className="block font-medium">
