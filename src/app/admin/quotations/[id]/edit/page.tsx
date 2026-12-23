@@ -43,6 +43,7 @@ export default async function EditQuotationPage({
 		terms_and_conditions: quotation.terms_and_conditions,
 		order_deadline: quotation.order_deadline,
 		expected_delivery: quotation.expected_delivery,
+		total: quotation.total,
 		items: quotation.items,
 	};
 

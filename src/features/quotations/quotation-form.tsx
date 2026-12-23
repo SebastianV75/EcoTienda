@@ -41,6 +41,8 @@ type EditQuotationFormProps = {
 		status: string | null;
 		order_deadline: string | null;
 		expected_delivery: string | null;
+		/** Suma de los productos o, si no hay ninguno, el subtotal guardado. */
+		total?: number;
 		items: QuotationItem[];
 	};
 };
@@ -60,6 +62,10 @@ function createEmptyItem(sortOrder: number): QuotationItem {
 		amount: 0,
 		sort_order: sortOrder,
 	};
+}
+
+function isZeroTotal(items: QuotationItem[]) {
+	return !hasPositiveTotal(items.reduce((sum, item) => sum + item.amount, 0));
 }
 
 export function EditQuotationForm({
@@ -82,9 +88,8 @@ export function EditQuotationForm({
 	const [wasAcceptedAtZero] = useState(
 		() =>
 			initialData.status === "accepted" &&
-			!hasPositiveTotal(
-				initialData.items.reduce((sum, item) => sum + item.amount, 0),
-			),
+			isZeroTotal(initialData.items) &&
+			!hasPositiveTotal(initialData.total ?? 0),
 	);
 
 	const [enqueueSave] = useState(() =>
@@ -111,11 +116,19 @@ export function EditQuotationForm({
 				data.set("quotation_id", quotationId ?? "");
 				data.set("version", overwriteVersionRef.current ?? version ?? "");
 				overwriteVersionRef.current = null;
+				const wasValid = canBeSaved();
 				const result = await (isEditing
 					? updateQuotationAction(previousState, data)
 					: createQuotationAction(previousState, data));
 				if (!result.success) hasChangesRef.current = true;
+				serverRefusedRef.current =
+					!result.success && !result.conflictVersion && wasValid;
 				if (result.success) {
+					// Al crearla siempre queda como borrador.
+					canStayAtZeroRef.current =
+						isEditing &&
+						data.get("status") === "accepted" &&
+						isZeroTotal(JSON.parse(String(data.get("items"))));
 					updateConflict(null);
 					setDraftError(null);
 				} else if (result.conflictVersion && quotationId) {
@@ -136,6 +149,11 @@ export function EditQuotationForm({
 	const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 	const hasChangesRef = useRef(false);
 	const draftSavedRef = useRef(false);
+	// El último guardado falló con datos válidos: es probable que el siguiente también.
+	const serverRefusedRef = useRef(false);
+	// El servidor no acepta una cotización en $0, salvo que ya estuviera así. Una
+	// nueva se guarda primero como borrador.
+	const canStayAtZeroRef = useRef(!initialData.quotation_id || wasAcceptedAtZero);
 	const itemsRef = useRef(items);
 
 	// Estado controlado para todos los campos del formulario
@@ -158,6 +176,20 @@ export function EditQuotationForm({
 		itemsRef.current = items;
 	}, [items]);
 
+	/** Revisa lo mismo que el servidor puede rechazar por los datos escritos. */
+	function canBeSaved() {
+		const { supplier_name, project, status } = formDataRef.current;
+		const currentItems = itemsRef.current;
+		return Boolean(
+			supplier_name.trim() &&
+				project.trim() &&
+				!normalizeQuotationItems(currentItems).error &&
+				(status !== "accepted" ||
+					canStayAtZeroRef.current ||
+					!isZeroTotal(currentItems)),
+		);
+	}
+
 	function scheduleDraftSave() {
 		// El error era del guardado anterior; este todavía puede funcionar.
 		setDraftError(null);
@@ -179,6 +211,7 @@ export function EditQuotationForm({
 		try {
 			const currentFormData = formDataRef.current;
 			const currentItems = itemsRef.current;
+			const wasValid = canBeSaved();
 			const result = await saveDraftAction({
 				quotationId: quotationId ?? undefined,
 				version: version ?? undefined,
@@ -202,14 +235,21 @@ export function EditQuotationForm({
 				setLastSaved(new Date());
 				setDraftError(null);
 				draftSavedRef.current = true;
+				serverRefusedRef.current = false;
+				canStayAtZeroRef.current =
+					Boolean(quotationId) &&
+					currentFormData.status === "accepted" &&
+					isZeroTotal(currentItems);
 			} else if (result.conflictVersion && quotationId) {
 				updateConflict({ quotationId, version: result.conflictVersion });
 				setDraftError(null);
 			} else {
+				serverRefusedRef.current = wasValid;
 				setDraftError(result.error ?? "No se pudo guardar el borrador.");
 			}
 			return result;
 		} catch {
+			serverRefusedRef.current = true;
 			setDraftError("No se pudo guardar el borrador. Intenta de nuevo.");
 		} finally {
 			setIsSaving(false);
@@ -269,20 +309,8 @@ export function EditQuotationForm({
 			const link = (event.target as Element).closest?.("a[href]");
 			if (!link || link.getAttribute("target") === "_blank") return;
 			if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-			const { supplier_name, project, status } = formDataRef.current;
-			const currentItems = itemsRef.current;
-			const isAcceptedAtZero =
-				status === "accepted" &&
-				!hasPositiveTotal(
-					currentItems.reduce((sum, item) => sum + item.amount, 0),
-				);
 			const cannotSave =
-				hasChangesRef.current &&
-				(draftError ||
-					!supplier_name.trim() ||
-					!project.trim() ||
-					isAcceptedAtZero ||
-					normalizeQuotationItems(currentItems).error);
+				hasChangesRef.current && (serverRefusedRef.current || !canBeSaved());
 			if (!conflict && !cannotSave) return;
 			if (!window.confirm("Tus últimos cambios no se han guardado. ¿Salir de todos modos?")) {
 				event.preventDefault();
@@ -293,7 +321,7 @@ export function EditQuotationForm({
 		};
 		document.addEventListener("click", confirmLeave, true);
 		return () => document.removeEventListener("click", confirmLeave, true);
-	}, [conflict, draftError]);
+	}, [conflict]);
 
 	// Al salir se guarda lo que esperaba al autoguardado. Después se recarga para
 	// que el navegador no reabra los datos previos; se hace al salir porque, si la
