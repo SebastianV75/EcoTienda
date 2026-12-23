@@ -210,9 +210,33 @@ async function mergeAgendaSources(
 	return sortAgendaItems([...itemsById.values()]);
 }
 
+/** `agenda_items` no sabe si su trabajo se archivó: hay que preguntarlo aparte. */
+async function normalizeActiveLegacyItems(
+	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+	rows: AgendaItemRow[],
+) {
+	const { data, error } = await supabase
+		.from("trabajos")
+		.select("id")
+		.eq("status", "archived");
+
+	if (error) {
+		throw new Error(
+			`No se pudieron revisar los trabajos archivados. ${error.message}`,
+		);
+	}
+
+	const archivedIds = new Set((data ?? []).map((trabajo) => trabajo.id));
+	return rows
+		.filter(
+			(row) => !archivedIds.has(row.id) && !archivedIds.has(row.visit_id),
+		)
+		.map(normalizeAgendaItem);
+}
+
 export const getAgendaItemsForMonth = cache(
 	async (year: number, month: number) => {
-		const { firstDayIso, lastDayIso } = getMonthRange(year, month);
+		const { firstDayIso, lastDayIso, nextMonthIso } = getMonthRange(year, month);
 
 		return mergeAgendaSources(
 			(async () => {
@@ -223,7 +247,7 @@ export const getAgendaItemsForMonth = cache(
 					.eq("trabajos.current_stage", "agenda")
 					.neq("trabajos.status", "archived")
 					.gte("appointment_at", firstDayIso)
-					.lte("appointment_at", lastDayIso)
+					.lt("appointment_at", nextMonthIso)
 					.order("appointment_at", { ascending: true })
 					.order("created_at", { ascending: true });
 
@@ -253,7 +277,10 @@ export const getAgendaItemsForMonth = cache(
 					);
 				}
 
-				return ((data ?? []) as AgendaItemRow[]).map(normalizeAgendaItem);
+				return normalizeActiveLegacyItems(
+					supabase,
+					(data ?? []) as AgendaItemRow[],
+				);
 			})(),
 		);
 	},
@@ -297,7 +324,10 @@ export const getPendingAgendaItems = cache(async () => {
 				);
 			}
 
-			return ((data ?? []) as AgendaItemRow[]).map(normalizeAgendaItem);
+			return normalizeActiveLegacyItems(
+				supabase,
+				(data ?? []) as AgendaItemRow[],
+			);
 		})(),
 	);
 });
@@ -318,7 +348,10 @@ export const getAgendaItemsByType = cache(async (tipo: AgendaItemType) => {
 			);
 		}
 
-		const items = ((data ?? []) as AgendaItemRow[]).map(normalizeAgendaItem);
+		const items = await normalizeActiveLegacyItems(
+			supabase,
+			(data ?? []) as AgendaItemRow[],
+		);
 		if (tipo !== "visita_tecnica") {
 			return items;
 		}
