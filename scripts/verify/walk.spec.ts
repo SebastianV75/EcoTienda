@@ -124,6 +124,20 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 	});
 
 	await test.step("venta: the office closes the sale", async () => {
+		await office.goto("/admin/sales");
+		const desktop = office.viewportSize()!;
+		for (const [name, size] of [["desktop", desktop], ["360px", { width: 360, height: 800 }]] as const) {
+			await office.setViewportSize(size);
+			for (const label of ["Venta realizada", "Venta no realizada"]) {
+				const button = office.getByRole("button", { name: label, exact: true }).first();
+				const [box, icon] = [await button.boundingBox(), await button.locator("svg").boundingBox()];
+				// The icon is beside the text, not above it: both are centered in the button.
+				expect(Math.abs(box!.y + box!.height / 2 - (icon!.y + icon!.height / 2)), `${label}, ${name}`).toBeLessThan(3);
+			}
+			await capture(office, `11-office-sales-${name}`, { fullPage: true });
+		}
+		await office.setViewportSize(desktop);
+		await office.goto(`/admin/trabajos/${work}`);
 		await expect(office.getByText(/Total de la cotización: .*45,?000/)).toBeVisible();
 		await office.getByLabel("Monto acordado").fill("45000");
 		await capture(office, "11-office-sale", { fullPage: true });

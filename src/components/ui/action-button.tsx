@@ -27,7 +27,14 @@ export function ActionButton({
 			aria-disabled={isPending || undefined}
 			className={cn("relative", className)}
 		>
-			<span className={isPending ? "invisible" : undefined}>{children}</span>
+			<span
+				className={cn(
+					"inline-flex items-center justify-center gap-2",
+					isPending && "invisible",
+				)}
+			>
+				{children}
+			</span>
 			{isPending ? (
 				<span
 					className="absolute inset-0 inline-flex items-center justify-center gap-2"
