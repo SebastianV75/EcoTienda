@@ -16,6 +16,7 @@ Commands:
   check               Run lint and production build
   test                Run unit/integration test suite
   clean [--dry-run]   Remove ecotienda-verify-* scratch folders
+                      (from every session; check with --dry-run first)
 
 Run "pnpm install" first. Database tests are skipped unless TEST_DATABASE_URL
 points to a local PostgreSQL (see README).
@@ -72,6 +73,10 @@ cmd_test() {
 
 cmd_clean() {
   local dry_run=0
+  if [[ "$#" -gt 1 ]]; then
+    printf "Error: clean takes at most one option.\n  scripts/verify.sh clean [--dry-run]\n" >&2
+    exit 1
+  fi
   if [[ "${1:-}" == "--dry-run" ]]; then
     dry_run=1
   elif [[ -n "${1:-}" ]]; then
