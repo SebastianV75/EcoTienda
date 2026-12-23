@@ -929,6 +929,9 @@ function validateDescargablesInput(formData: FormData):
 	};
 }
 
+const ARCHIVED_DESCARGABLES_ERROR =
+	"El trabajo está archivado, así que sus descargables no se pueden completar. Restáuralo desde Trabajos archivados para continuar.";
+
 export async function saveTrabajoDescargablesAction(
 	_previousState: DescargablesActionState,
 	formData: FormData,
@@ -949,7 +952,7 @@ export async function saveTrabajoDescargablesAction(
 	const { data: trabajoData, error: trabajoSnapshotError } = await supabase
 		.from("trabajos")
 		.select(
-			"id, current_stage, visita_completed_at, cotizacion_completed_at, venta_completed_at, descargables_completed_at",
+			"id, status, current_stage, visita_completed_at, cotizacion_completed_at, venta_completed_at, descargables_completed_at",
 		)
 		.eq("id", result.values.trabajo_id)
 		.maybeSingle();
@@ -963,6 +966,10 @@ export async function saveTrabajoDescargablesAction(
 
 	const trabajoSnapshot = (trabajoData as TrabajoSnapshot | null) ?? null;
 
+	if (trabajoData?.status === "archived") {
+		return { error: ARCHIVED_DESCARGABLES_ERROR, success: null };
+	}
+
 	if (!trabajoSnapshot || !isTrabajoDescargablesReady(trabajoSnapshot)) {
 		return {
 			error:
@@ -975,18 +982,24 @@ export async function saveTrabajoDescargablesAction(
 		return { error: null, success: "Descargables ya estaba completado." };
 	}
 
-	const { data: updatedTrabajo, error: trabajoError } = await supabase
+	const { count, error: trabajoError } = await supabase
 		.from("trabajos")
-		.update({
-			current_stage: "descargables",
-			descargables_completed_at: completionIso,
-		})
+		.update(
+			{
+				current_stage: "descargables",
+				descargables_completed_at: completionIso,
+			},
+			{ count: "exact" },
+		)
 		.eq("id", result.values.trabajo_id)
-		.select("id")
-		.maybeSingle();
+		.neq("status", "archived");
 
-	if (trabajoError || !updatedTrabajo) {
-		return { error: "No se pudo completar Descargables.", success: null };
+	if (trabajoError || count !== 1) {
+		return {
+			error:
+				"No se pudo completar Descargables. Recarga la página para ver cómo quedó el trabajo.",
+			success: null,
+		};
 	}
 
 	revalidatePath("/admin/trabajos");
