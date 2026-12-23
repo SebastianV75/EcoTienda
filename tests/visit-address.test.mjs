@@ -5,6 +5,7 @@ import { savePanelesSolaresAction } from "../src/features/trabajos/paneles-solar
 import { saveVisitaAmpliarAction } from "../src/features/trabajos/visita-ampliar-actions.ts";
 import { saveVisitaMinisplitAction } from "../src/features/trabajos/visita-minisplit-actions.ts";
 import { saveVisitaPanelesAction } from "../src/features/trabajos/visita-paneles-actions.ts";
+import { coordinatesAfterTyping } from "../src/features/trabajos/visit-location.ts";
 
 const forms = {
 	"visita-paneles": saveVisitaPanelesAction,
@@ -46,3 +47,10 @@ for (const [name, action] of Object.entries(forms)) {
 		assert.equal(pinned.confirmed_address, "28.6,-106.1");
 	});
 }
+
+test("escribir la dirección conserva el punto del GPS, y el de una sugerencia solo si la completa", () => {
+	const point = "28.6,-106.1";
+	assert.equal(coordinatesAfterTyping("Calle Inventada 456", point, ""), point);
+	assert.equal(coordinatesAfterTyping("Av. Prueba 123, int. 4", point, "Av. Prueba 123"), point);
+	assert.equal(coordinatesAfterTyping("Calle Inventada 456", point, "Av. Prueba 123"), "");
+});

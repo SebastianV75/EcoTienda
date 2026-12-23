@@ -134,7 +134,7 @@ export function VisitaAmpliarForm({
 							<GoogleMapsPicker
 								name="location"
 								addressName="location_address"
-								keepPinnedCoordinates
+								forVisit
 								googleMapsApiKey={googleMapsApiKey}
 							/>
 						</VisitField>

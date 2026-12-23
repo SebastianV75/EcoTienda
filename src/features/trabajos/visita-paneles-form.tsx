@@ -111,7 +111,7 @@ export function VisitaPanelesForm({
 							<GoogleMapsPicker
 								name="location"
 								addressName="location_address"
-								keepPinnedCoordinates
+								forVisit
 								googleMapsApiKey={googleMapsApiKey}
 							/>
 						</VisitField>
