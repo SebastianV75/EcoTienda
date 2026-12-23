@@ -6,47 +6,62 @@ import { getTrabajoDocumentById } from "@/features/trabajos/data";
 import { buildTrabajoPreviewSubject } from "@/features/documents/preview-data";
 import { getCompanySettings } from "@/features/settings/data";
 import { getContractFilename } from "@/features/documents/contract-pdf";
-import { isContractOutdated, loadContractAmount } from "@/features/documents/contract-amount";
+import { isContractOutdated, loadContractAmount, needsNewSignature } from "@/features/documents/contract-amount";
 import { createSigningToken, signingExpiry } from "@/features/documents/contract-signing";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const snapshotAmount = (row: { contract_snapshot: unknown }) => (row.contract_snapshot as { agreedAmount?: number }).agreedAmount;
+
+/** El último contrato firmado. Puede haber después un enlace nuevo, si cambió el monto. */
+function getSignedContract(admin: ReturnType<typeof createSupabaseAdminClient>, trabajoId: string) {
+  return admin.from("contract_signing_requests").select("signer_name,signed_at,signed_pdf_path,contract_snapshot").eq("trabajo_id", trabajoId).eq("status", "signed").order("signed_at", { ascending: false }).limit(1).maybeSingle();
+}
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   await requireRole(["admin", "administrative"]);
   const { id } = await params;
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from("contract_signing_requests").select("status,expires_at,signer_name,signed_at,signed_pdf_path,created_at,contract_snapshot").eq("trabajo_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: signed, error: signedError } = await getSignedContract(admin, id);
+  if (signedError) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
   const download = new URL(request.url).searchParams.get("download") === "1";
   if (download) {
-    if (!data?.signed_pdf_path || data.status !== "signed") return NextResponse.json({ error: "El contrato aún no está firmado." }, { status: 404 });
-    const file = await admin.storage.from("signed-contracts").download(data.signed_pdf_path);
+    if (!signed?.signed_pdf_path) return NextResponse.json({ error: "El contrato aún no está firmado." }, { status: 404 });
+    const file = await admin.storage.from("signed-contracts").download(signed.signed_pdf_path);
     if (file.error || !file.data) return NextResponse.json({ error: "No se pudo descargar el contrato." }, { status: 404 });
     const bytes = await file.data.arrayBuffer();
-    const snapshot = await admin.from("contract_signing_requests").select("contract_snapshot").eq("trabajo_id", id).eq("status", "signed").order("created_at", { ascending: false }).limit(1).maybeSingle();
-    const clientName = (snapshot.data?.contract_snapshot as { clientName?: string } | null)?.clientName ?? "cliente";
+    const clientName = (signed.contract_snapshot as { clientName?: string } | null)?.clientName ?? "cliente";
     return new NextResponse(bytes, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${getContractFilename(clientName)}"`, "Cache-Control": "private, no-store" } });
   }
+  const { data, error } = await admin.from("contract_signing_requests").select("status,expires_at,contract_snapshot").eq("trabajo_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (error) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
-  if (!data) return NextResponse.json({ request: null });
+  if (!data) return NextResponse.json({ request: null, signed: null });
+  const current = await loadContractAmount(admin, id);
   const expired = data.status === "pending" && new Date(data.expires_at).getTime() <= Date.now();
   if (expired) await admin.from("contract_signing_requests").update({ status: "expired" }).eq("trabajo_id", id).eq("status", "pending");
-  const outdated = data.status === "pending" && !expired && isContractOutdated((data.contract_snapshot as { agreedAmount?: number }).agreedAmount, await loadContractAmount(admin, id));
-  return NextResponse.json({ request: { status: expired ? "expired" : outdated ? "outdated" : data.status, expiresAt: data.expires_at, signerName: data.signer_name, signedAt: data.signed_at, hasSignedPdf: Boolean(data.signed_pdf_path) } });
+  const outdated = data.status === "pending" && !expired && isContractOutdated(snapshotAmount(data), current);
+  return NextResponse.json({
+    request: { status: expired ? "expired" : outdated ? "outdated" : data.status, expiresAt: data.expires_at },
+    signed: signed?.signed_pdf_path ? { signerName: signed.signer_name, signedAt: signed.signed_at, amount: snapshotAmount(signed), outdated: needsNewSignature(snapshotAmount(signed), current) } : null,
+  });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(["admin", "administrative"]);
   const { id } = await params;
   const admin = createSupabaseAdminClient();
-  const { data: existing } = await admin.from("contract_signing_requests").select("status,expires_at,contract_snapshot").eq("trabajo_id", id).in("status", ["pending", "signed"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (existing?.status === "signed") return NextResponse.json({ error: "El contrato ya está firmado.", conflict: true }, { status: 409 });
   const trabajo = await getTrabajoDocumentById(id);
   if (!trabajo?.venta) return NextResponse.json({ error: "La venta no está confirmada." }, { status: 422 });
   const current = await loadContractAmount(admin, id);
   if (current.status !== "ok") return NextResponse.json({ error: current.error }, { status: 409 });
-  if (existing?.status === "pending") {
+  // El pendiente se lee primero: si el cliente firma en medio, la segunda consulta lo ve.
+  const { data: existing } = await admin.from("contract_signing_requests").select("expires_at,contract_snapshot").eq("trabajo_id", id).eq("status", "pending").maybeSingle();
+  const { data: signed, error: signedError } = await getSignedContract(admin, id);
+  if (signedError) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
+  if (signed && !needsNewSignature(snapshotAmount(signed), current)) return NextResponse.json({ error: "El contrato ya está firmado.", conflict: true }, { status: 409 });
+  if (existing) {
     const expired = new Date(existing.expires_at).getTime() <= Date.now();
-    const outdated = isContractOutdated((existing.contract_snapshot as { agreedAmount?: number }).agreedAmount, current);
+    const outdated = isContractOutdated(snapshotAmount(existing), current);
     if (!expired && !outdated) return NextResponse.json({ error: "Ya existe un enlace de firma activo.", conflict: true }, { status: 409 });
     await admin.from("contract_signing_requests").update(expired ? { status: "expired" } : { status: "revoked", revoked_at: new Date().toISOString() }).eq("trabajo_id", id).eq("status", "pending");
   }

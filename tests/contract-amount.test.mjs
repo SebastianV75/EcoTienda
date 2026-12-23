@@ -4,10 +4,11 @@ import { crc32, deflateSync } from "node:zlib";
 
 import { GET } from "../src/app/api/trabajos/[id]/contrato/route.ts";
 import { GET as readContract, POST as sign } from "../src/app/api/firma/[token]/route.ts";
-import { POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
+import { GET as linkState, POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
 import {
 	getContractAmount,
 	isContractOutdated,
+	needsNewSignature,
 } from "../src/features/documents/contract-amount.ts";
 
 /** PNG de 3x3 con todos los puntos negros. */
@@ -84,7 +85,7 @@ test("la descarga del contrato se niega mientras el monto está viejo", async ()
 });
 
 /** Un trabajo con enlace de firma por $1,000 y la venta abierta. */
-function useSigningLink({ total, status = "open", saleError = null }) {
+function useSigningLink({ total, status = "open", saleError = null, links }) {
 	const venta = { agreed_amount: total, confirmed_on: "2026-12-02", completed_at: null };
 	const link = {
 		id: "s1", trabajo_id: "t1", status: "pending",
@@ -99,21 +100,27 @@ function useSigningLink({ total, status = "open", saleError = null }) {
 		trabajos: { status, venta_completed_at: null },
 		trabajo_sale_stage: venta,
 		quotations: { subtotal: total, items: [{ amount: total }] },
-		contract_signing_requests: link,
+		// Del más nuevo al más viejo, como los pide la ruta.
+		contract_signing_requests: links?.map((row) => ({ ...link, ...row })) ?? [link],
 	};
 	const writes = [];
 	const client = {
 		from(table) {
+			let found = [rows[table]].flat();
 			const query = {
+				eq: (column, value) => {
+					if (column === "status") found = found.filter((row) => row.status === value);
+					return query;
+				},
 				update: (values) => (writes.push(["update", values.status]), query),
 				insert: (values) => (writes.push(["insert", values.contract_snapshot.agreedAmount]), query),
-				maybeSingle: async () => ({ data: rows[table] ?? null, error: table === "trabajo_sale_stage" ? saleError : null }),
+				maybeSingle: async () => ({ data: found[0] ?? null, error: table === "trabajo_sale_stage" ? saleError : null }),
 				then: (resolve, reject) => Promise.resolve({ error: null }).then(resolve, reject),
 			};
-			for (const method of ["select", "eq", "in", "order", "limit"]) query[method] = () => query;
+			for (const method of ["select", "order", "limit"]) query[method] = () => query;
 			return query;
 		},
-		storage: { from: () => ({ upload: async () => ({ error: { message: "llegó a guardar" } }) }) },
+		storage: { from: () => ({ download: async (path) => ({ data: new Blob([path]) }), upload: async () => ({ error: { message: "llegó a guardar" } }) }) },
 	};
 	globalThis.__ecotiendaSupabaseAdmin = client;
 	globalThis.__ecotiendaSupabase = client;
@@ -161,3 +168,36 @@ for (const status of ["lost", "archived"]) {
 		assert.deepEqual(writes, []);
 	});
 }
+
+test("un contrato firmado solo se repite si ya hay otro monto confirmado", () => {
+	assert.equal(needsNewSignature(1000, { status: "ok", amount: 1500 }), true);
+	assert.equal(needsNewSignature(1000, { status: "ok", amount: 1000 }), false);
+	assert.equal(needsNewSignature(1000, { status: "stale", error: "" }), false);
+	assert.equal(needsNewSignature(1000, { status: "inactive", error: "" }), false);
+	assert.equal(needsNewSignature(1000, { status: "unknown", error: "" }), false);
+});
+
+test("un contrato firmado con otro monto se puede volver a firmar sin perder el primero", async () => {
+	const params = { params: Promise.resolve({ id: "t1" }) };
+	const create = () => createLink(new Request("https://example.test", { method: "POST" }), params);
+	const read = (query = "") => linkState(new Request(`https://example.test/${query}`), params);
+	const signed = { status: "signed", signed_pdf_path: "t1/primero.pdf", signer_name: "Ana Prueba", signed_at: "2026-12-02T10:00:00Z" };
+	const signedLinks = [signed];
+
+	let writes = useSigningLink({ total: 1000, links: signedLinks });
+	assert.equal((await create()).status, 409);
+	assert.deepEqual(writes, []);
+	assert.equal((await (await read()).json()).signed.outdated, false);
+
+	writes = useSigningLink({ total: 1500, links: signedLinks });
+	const { signed: old } = await (await read()).json();
+	assert.deepEqual([old.outdated, old.amount], [true, 1000]);
+	assert.equal((await create()).status, 200);
+	assert.deepEqual(writes, [["insert", 1500]]);
+
+	// Con el enlace nuevo enviado, el primero todavía se descarga.
+	useSigningLink({ total: 1500, links: [{ contract_snapshot: { clientName: "Ana Prueba", agreedAmount: 1500 } }, signed] });
+	assert.equal((await (await read()).json()).request.status, "pending");
+	assert.equal(await (await read("?download=1")).text(), "t1/primero.pdf");
+	assert.equal((await create()).status, 409);
+});
