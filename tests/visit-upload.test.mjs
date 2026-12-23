@@ -38,18 +38,18 @@ test("la subida lleva la sesión de la persona, y sin sesión no se intenta", as
 	process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "clave-publica";
 	const document = { cookie: "" };
 	const requests = [];
+	// El canal entre pestañas y la renovación de la sesión no dejarían terminar la prueba.
+	const { BroadcastChannel, setInterval: startInterval } = globalThis;
+	t.mock.method(globalThis, "setInterval", (...args) => startInterval(...args).unref());
+	globalThis.BroadcastChannel = undefined;
+	t.after(() => { globalThis.BroadcastChannel = BroadcastChannel; });
 	t.mock.method(globalThis, "fetch", async (input, init) => {
 		requests.push({ url: String(input), init });
 		return Response.json({ Id: "1", Key: "visita-images/t1/foto.jpg" });
 	});
 	Object.assign(globalThis, { window: globalThis, document });
-	const { createSupabaseBrowserClient, createSupabaseUploadClient } = await import("../src/lib/supabase/client.ts");
-	t.after(async () => {
-		// Su temporizador para renovar la sesión no deja terminar la prueba.
-		await createSupabaseBrowserClient().auth.stopAutoRefresh();
-		delete globalThis.window;
-		delete globalThis.document;
-	});
+	t.after(() => { delete globalThis.window; delete globalThis.document; });
+	const { createSupabaseUploadClient } = await import("../src/lib/supabase/client.ts");
 
 	await assert.rejects(createSupabaseUploadClient(signal), /sesión/);
 	assert.equal(requests.length, 0);
