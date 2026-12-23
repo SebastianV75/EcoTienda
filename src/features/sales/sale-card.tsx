@@ -61,6 +61,12 @@ export function SaleCard({ sale }: SaleCardProps) {
 	// se guarda aparte para que otro aviso no regrese la tarjeta al monto viejo.
 	const [newTotal, setNewTotal] = useState<{ was: number; is: number }>();
 
+	// La tarjeta pudo quedarse vieja: si el servidor avisó que la venta ya se cerró,
+	// se muestra como quedó.
+	const { closedSale } = state;
+	const completed = sale.completed || closedSale !== undefined;
+	const confirmedOn = closedSale?.confirmedOn ?? sale.confirmed_on;
+
 	const isZeroTotal =
 		sale.quotation_total !== null && !hasPositiveTotal(sale.quotation_total);
 	const reasonId = `sale-reason-${sale.trabajo_id}`;
@@ -68,10 +74,10 @@ export function SaleCard({ sale }: SaleCardProps) {
 	// Se cierra con el monto que se ve en la tarjeta. Si el servidor avisó que la
 	// cotización cambió, ese es el que se muestra y se confirma.
 	const changedTotal =
-		!sale.completed && newTotal?.was === sale.quotation_amount
+		!completed && newTotal?.was === sale.quotation_amount
 			? newTotal.is
 			: undefined;
-	const amount = changedTotal ?? sale.quotation_amount;
+	const amount = closedSale?.amount ?? changedTotal ?? sale.quotation_amount;
 	const changedSinceConfirmed =
 		changedTotal === undefined &&
 		sale.confirmed_amount !== null &&
@@ -157,7 +163,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 							</Link>
 						)}
 					</div>
-					{sale.completed && (
+					{completed && (
 						<Badge className="border-emerald-200 bg-emerald-50 text-emerald-800">
 							<svg className="h-3 w-3" fill="currentColor" viewBox="0 0 20 20">
 								<path
@@ -257,7 +263,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 				</div>
 
 				{/* Confirmation date */}
-				{sale.confirmed_on && (
+				{confirmedOn && (
 					<div className="flex items-center gap-2 text-sm text-[var(--muted)]">
 						<svg
 							className="h-4 w-4"
@@ -274,13 +280,13 @@ export function SaleCard({ sale }: SaleCardProps) {
 						</svg>
 						<span>
 							Confirmada:{" "}
-							{formatDisplayDate(sale.confirmed_on, { month: "short" })}
+							{formatDisplayDate(confirmedOn, { month: "short" })}
 						</span>
 					</div>
 				)}
 
 				{/* Action buttons */}
-				{!sale.completed ? (
+				{!completed ? (
 					<div className="flex flex-col gap-2 sm:flex-row">
 						{isZeroTotal ? (
 							<button
@@ -363,12 +369,12 @@ export function SaleCard({ sale }: SaleCardProps) {
 				)}
 
 				{/* Messages */}
-				{!sale.completed && isZeroTotal && (
+				{!completed && isZeroTotal && (
 					<p id={reasonId} className="text-sm text-amber-800">
 						{ZERO_SALE_QUOTATION_ERROR}
 					</p>
 				)}
-				{!sale.completed && !isZeroTotal && changedSinceConfirmed && (
+				{!completed && !isZeroTotal && changedSinceConfirmed && (
 					<p className="text-sm text-amber-800">
 						El monto guardado era de{" "}
 						{formatAmount(sale.confirmed_amount ?? 0)} y la cotización es de{" "}
@@ -377,7 +383,20 @@ export function SaleCard({ sale }: SaleCardProps) {
 					</p>
 				)}
 				{state.error && (
-					<StatusFeedback variant="warning">{state.error}</StatusFeedback>
+					<StatusFeedback variant="warning">
+						{state.error}
+						{closedSale && (
+							<>
+								{" "}
+								<Link
+									href={`/admin/trabajos/${sale.trabajo_id}`}
+									className="font-semibold underline"
+								>
+									Ver el trabajo
+								</Link>
+							</>
+						)}
+					</StatusFeedback>
 				)}
 				{state.success && (
 					<StatusFeedback variant="success">{state.success}</StatusFeedback>
