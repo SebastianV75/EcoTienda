@@ -59,7 +59,13 @@ src/styles/screenshot-2026-07-09_22-53-49.png
 
 # local agent/runtime state
 .agents/
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/verify-ecotienda/
 .pi/
 .pi-subagents/
 skills-lock.json
+
+# walkthroughs written to check one change
+scripts/verify/scratch-*.spec.ts
