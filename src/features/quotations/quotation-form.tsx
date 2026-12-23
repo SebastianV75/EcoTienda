@@ -41,6 +41,8 @@ type EditQuotationFormProps = {
 		status: string | null;
 		order_deadline: string | null;
 		expected_delivery: string | null;
+		/** Total guardado. Puede no coincidir con los productos en registros viejos. */
+		total?: number;
 		items: QuotationItem[];
 	};
 };
@@ -86,7 +88,8 @@ export function EditQuotationForm({
 	const [wasAcceptedAtZero] = useState(
 		() =>
 			initialData.status === "accepted" &&
-			isZeroTotal(initialData.items),
+			isZeroTotal(initialData.items) &&
+			!hasPositiveTotal(initialData.total ?? 0),
 	);
 
 	const [enqueueSave] = useState(() =>
@@ -113,12 +116,13 @@ export function EditQuotationForm({
 				data.set("quotation_id", quotationId ?? "");
 				data.set("version", overwriteVersionRef.current ?? version ?? "");
 				overwriteVersionRef.current = null;
+				const wasValid = canBeSaved();
 				const result = await (isEditing
 					? updateQuotationAction(previousState, data)
 					: createQuotationAction(previousState, data));
 				if (!result.success) hasChangesRef.current = true;
 				serverRefusedRef.current =
-					!result.success && !result.conflictVersion && canBeSaved();
+					!result.success && !result.conflictVersion && wasValid;
 				if (result.success) {
 					// Al crearla siempre queda como borrador.
 					canStayAtZeroRef.current =
@@ -207,6 +211,7 @@ export function EditQuotationForm({
 		try {
 			const currentFormData = formDataRef.current;
 			const currentItems = itemsRef.current;
+			const wasValid = canBeSaved();
 			const result = await saveDraftAction({
 				quotationId: quotationId ?? undefined,
 				version: version ?? undefined,
@@ -239,7 +244,7 @@ export function EditQuotationForm({
 				updateConflict({ quotationId, version: result.conflictVersion });
 				setDraftError(null);
 			} else {
-				serverRefusedRef.current = canBeSaved();
+				serverRefusedRef.current = wasValid;
 				setDraftError(result.error ?? "No se pudo guardar el borrador.");
 			}
 			return result;
