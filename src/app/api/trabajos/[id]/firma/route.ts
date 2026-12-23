@@ -22,6 +22,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   await requireRole(["admin", "administrative"]);
   const { id } = await params;
   const admin = createSupabaseAdminClient();
+  // El firmado se lee al final: si el cliente firma en medio, la segunda consulta lo ve.
+  const { data, error } = await admin.from("contract_signing_requests").select("status,expires_at,contract_snapshot").eq("trabajo_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const { data: signed, error: signedError } = await getSignedContract(admin, id);
   if (signedError) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
   const download = new URL(request.url).searchParams.get("download") === "1";
@@ -33,7 +35,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const clientName = (signed.contract_snapshot as { clientName?: string } | null)?.clientName ?? "cliente";
     return new NextResponse(bytes, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${getContractFilename(clientName)}"`, "Cache-Control": "private, no-store" } });
   }
-  const { data, error } = await admin.from("contract_signing_requests").select("status,expires_at,contract_snapshot").eq("trabajo_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (error) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
   if (!data) return NextResponse.json({ request: null, signed: null });
   const current = await loadContractAmount(admin, id);
