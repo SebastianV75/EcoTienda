@@ -298,6 +298,10 @@ update public.quotation_items set amount = 500 where quotation_id = '${quotation
 update public.quotation_items set amount = 0 where quotation_id = '${quotation("ready")}'`;
 		assert.equal(await race(saveAtZero, completeSale("ready")), "ZS002");
 		await reset();
+		// The API can also change an item without locking its quotation.
+		const itemAtZero = `update public.quotation_items set amount = 0 where quotation_id = '${quotation("ready")}'`;
+		assert.equal(await race(itemAtZero, completeSale("ready")), "ZS002");
+		await reset();
 		assert.equal(await race(setAmount("ready", 0), closeWork("ready")), "ZS001");
 		await reset();
 		assert.equal(await race(closeWork("ready"), setAmount("ready", 0)), "ZS001");
