@@ -89,13 +89,16 @@ export async function archiveTrabajoAction(
 			{ count: "exact" },
 		)
 		.eq("id", trabajoId)
-		.neq("status", "archived")
+		// Al restaurar vuelve el estado guardado aquí: tiene que ser el que tenía.
+		.eq("status", trabajo.status)
 		.select("id")
 		.maybeSingle();
 
 	if (updateError || !updatedTrabajo) {
 		return {
-			error: "No se pudo archivar el trabajo. Inténtalo de nuevo.",
+			error: updateError
+				? "No se pudo archivar el trabajo. Inténtalo de nuevo."
+				: "Otra persona cambió este trabajo al mismo tiempo, así que no se archivó. Recarga la página y revísalo.",
 			success: null,
 		};
 	}
