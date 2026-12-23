@@ -112,7 +112,7 @@ export default async function AgendaItemPage({
 						</div>
 					</div>
 
-					{role === "admin" ? (
+					{role === "admin" && !hasCompletedVisit ? (
 						<div className="mt-4 flex justify-end">
 							<AgendaDeleteButton
 								agendaItemId={item.id}

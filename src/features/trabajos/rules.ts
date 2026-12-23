@@ -39,6 +39,17 @@ export function needsVisitQuotation(
 	);
 }
 
+/** Con la visita guardada el trabajo ya tiene cotización, venta o contrato que cuidar. */
+export function canDeleteFromAgenda(
+	trabajo: Pick<Trabajo, "current_stage" | "visita_completed_at">,
+): boolean {
+	return (
+		(trabajo.current_stage === "agenda" ||
+			trabajo.current_stage === "visita") &&
+		!trabajo.visita_completed_at
+	);
+}
+
 export function isTrabajoStage(value: string): value is TrabajoStage {
 	return (trabajoStageOrder as readonly string[]).includes(value);
 }

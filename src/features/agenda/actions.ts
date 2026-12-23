@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/features/auth/session";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { canDeleteFromAgenda } from "@/features/trabajos/rules";
+import type { Trabajo } from "@/types/trabajo";
 import {
 	agendaItemStates,
 	agendaItemTypes,
@@ -37,7 +39,7 @@ type AgendaBridgeSnapshot = {
 
 type TrabajoSnapshot = {
 	id: string;
-	current_stage?: string;
+	current_stage: Trabajo["current_stage"];
 	status?: string;
 	intake_name: string | null;
 	intake_first_name: string | null;
@@ -50,7 +52,7 @@ type TrabajoSnapshot = {
 	work_type: string | null;
 
 	agenda_completed_at?: string | null;
-	visita_completed_at?: string | null;
+	visita_completed_at: string | null;
 	created_at?: string;
 	updated_at?: string;
 };
@@ -547,7 +549,7 @@ export async function updateAgendaItemAction(
 
 export async function deleteAgendaItemAction(formData: FormData) {
 	if (hasSupabaseEnv()) {
-		await requireRole(["admin", "administrative"]);
+		await requireRole(["admin"]);
 	}
 
 	const agendaItemId = getString(formData, "id");
@@ -589,6 +591,13 @@ export async function deleteAgendaItemAction(formData: FormData) {
 
 		const trabajoSnapshot =
 			(trabajoSnapshotResult.data as TrabajoSnapshot | null) ?? null;
+
+		if (trabajoSnapshot && !canDeleteFromAgenda(trabajoSnapshot)) {
+			throw new Error(
+				"La visita de este trabajo ya se guardó. Elimínalo desde el trabajo.",
+			);
+		}
+
 		const agendaStageSnapshot =
 			(agendaStageSnapshotResult.data as AgendaStageSnapshot | null) ?? null;
 		const bridgeSnapshot =
