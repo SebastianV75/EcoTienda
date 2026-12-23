@@ -282,6 +282,11 @@ function TrabajoCard({
 							<h3 className="text-lg font-semibold text-[var(--brand-deep)]">
 								{trabajo.intake_name}
 							</h3>
+							{trabajo.agenda_work_type?.trim() ? (
+								<p className="mt-1 text-sm font-medium text-[var(--brand-deep)]">
+									{trabajo.agenda_work_type}
+								</p>
+							) : null}
 							{appointmentLabel && (
 								<div className="mt-1 flex items-center gap-1.5 text-sm text-[var(--muted)]">
 									<svg
@@ -301,11 +306,6 @@ function TrabajoCard({
 								</div>
 							)}
 						</div>
-						{isVisitReady && (
-							<span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-700">
-								Listo
-							</span>
-						)}
 					</div>
 				</div>
 
