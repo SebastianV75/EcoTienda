@@ -4,6 +4,9 @@ name: CI
 on:
   pull_request:
     branches: [dev, main]
+  # Two pull requests that pass on their own can break the branch together.
+  push:
+    branches: [dev, main]
 
 permissions:
   contents: read
