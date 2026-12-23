@@ -54,9 +54,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm test | tee "$RUNNER_TEMP/tests.log"
-      # The database suites skip themselves without a database, and a skipped test passes.
+      # The database suites skip themselves without a database, and node reports that as a pass
+      # with "skipped 0": look for the mark of a skipped test (spec and TAP reporters).
       - name: No test was skipped
-        run: grep -qE ' skipped 0$' "$RUNNER_TEMP/tests.log"
+        run: |
+          if grep -E '^ *﹣|# SKIP' "$RUNNER_TEMP/tests.log"; then
+            echo "::error::Some tests were skipped"
+            exit 1
+          fi
 
   build:
     name: Build
