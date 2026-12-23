@@ -539,6 +539,15 @@ function saleForm(amount, quotationTotal = amount) {
 }
 
 // Las dos pantallas que cierran una venta: el trabajo y la lista de ventas.
+test("una venta no realizada sale de las ventas pendientes", async () => {
+	openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	assert.equal((await getSales()).length, 1);
+	const form = new FormData();
+	form.set("trabajo_id", "t1");
+	assert.equal((await markSaleAsLostAction(saleState, form)).error, null);
+	assert.deepEqual(await getSales(), []);
+});
+
 for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista de ventas", confirmSaleAction]]) {
 	test(`desde ${route} no se cierra una venta en $0`, async () => {
 		const state = { error: null, success: null };

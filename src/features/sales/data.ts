@@ -54,6 +54,7 @@ export const getSales = cache(
 		`)
 			.eq("current_stage", "venta")
 			.neq("status", "archived")
+			.neq("status", "lost")
 			.order("created_at", { ascending: false });
 
 		const trabajos = (trabajosData || []) as SaleTrabajoRow[];
