@@ -53,4 +53,5 @@ test("escribir la dirección conserva el punto del GPS, y el de una sugerencia s
 	assert.equal(coordinatesAfterTyping("Calle Inventada 456", point, ""), point);
 	assert.equal(coordinatesAfterTyping("Av. Prueba 123, int. 4", point, "Av. Prueba 123"), point);
 	assert.equal(coordinatesAfterTyping("Calle Inventada 456", point, "Av. Prueba 123"), "");
+	assert.equal(coordinatesAfterTyping("Av. Prueba 1234", point, "Av. Prueba 123"), "");
 });

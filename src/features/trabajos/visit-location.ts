@@ -8,5 +8,9 @@ export function coordinatesAfterTyping(
 	coordinates: string,
 	suggestedAddress: string,
 ) {
-	return address.startsWith(suggestedAddress) ? coordinates : "";
+	if (!suggestedAddress) return coordinates;
+	const completed =
+		address.startsWith(suggestedAddress) &&
+		/^($|[\s,])/.test(address.slice(suggestedAddress.length));
+	return completed ? coordinates : "";
 }
