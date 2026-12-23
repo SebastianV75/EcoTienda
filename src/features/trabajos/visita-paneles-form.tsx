@@ -54,7 +54,7 @@ export function VisitaPanelesForm({
 		useVisitDraftAction(saveVisitaPanelesAction),
 		initialState,
 	);
-	const { pendingUploads, registerUpload } = useUploadTracker();
+	const { uploads, registerUpload } = useUploadTracker();
 	const [hasMinisplit, setHasMinisplit] = useState(
 		useVisitDraftValue("has_minisplit"),
 	);
@@ -371,7 +371,7 @@ export function VisitaPanelesForm({
 
 			<VisitSubmitButton
 				isPending={isPending}
-				pendingUploads={pendingUploads}
+				uploads={uploads}
 			/>
 		</form>
 	);

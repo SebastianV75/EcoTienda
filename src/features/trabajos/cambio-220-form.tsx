@@ -44,7 +44,7 @@ export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 		useVisitDraftAction(saveCambio220Action),
 		initialState,
 	);
-	const { pendingUploads, registerUpload } = useUploadTracker();
+	const { uploads, registerUpload } = useUploadTracker();
 
 	return (
 		<form
@@ -108,7 +108,7 @@ export function Cambio220Form({ trabajoId }: Cambio220FormProps) {
 
 			<VisitSubmitButton
 				isPending={isPending}
-				pendingUploads={pendingUploads}
+				uploads={uploads}
 			/>
 		</form>
 	);
