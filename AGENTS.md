@@ -47,7 +47,7 @@ CI runs lint, types, tests and build on every PR to `dev` and `main`, with a Pos
 
 - Each page, Server Action and route of the panel checks the role on its own: `requireRole([...])`, `requireUser()` when every role may enter, or `getCurrentUser()` in the routes that answer 401 or 403. `middleware.ts` only refreshes the session; it protects nothing.
 - Hiding a button is not a permission. What a role cannot write is also blocked in the database. Reads are wider: RLS lets a technician read jobs, quotations and sales that the pages do not show.
-- Only `admin` manages workers and company data. Technicians write only the visits assigned to them: `loadAuthorizedVisitWork` checks it in the pages, `assertVisitActionAccess` in the actions and `20261222090000_restrict_technician_writes.sql` in RLS. `complete_technical_visit` is `security definer` and skips RLS, so it checks the assignment itself: keep that check.
+- Only `admin` manages workers and company data. Technicians write only the visits assigned to them: `loadAuthorizedVisitWork` checks it in the pages, `assertVisitActionAccess` in the actions that save the visit and `20261222090000_restrict_technician_writes.sql` in RLS. `complete_technical_visit` is `security definer` and skips RLS, so it checks the assignment itself: keep that check.
 
 ## Git and PRs
 
