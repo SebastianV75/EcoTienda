@@ -217,6 +217,13 @@ function validateVentaInput(formData: FormData): ValidVentaInput {
 const UNKNOWN_CLOSE_ERROR =
 	"No se pudo comprobar si la venta se cerró. Recarga la página y revisa su monto antes de volver a intentarlo.";
 
+/** La base también rechaza cerrar en $0: 20261222110000_block_zero_sales.sql. */
+function getZeroSaleError(error: { code?: string } | null) {
+	if (error?.code === "ZS001") return ZERO_SALE_AMOUNT_ERROR;
+	if (error?.code === "ZS002") return ZERO_SALE_QUOTATION_ERROR;
+	return null;
+}
+
 type TrabajoSnapshot = {
 	id: string;
 	current_stage: "agenda" | "visita" | "cotizacion" | "venta" | "descargables";
@@ -798,7 +805,9 @@ export async function saveTrabajoVentaAction(
 			await removeCreatedQuotationStage(supabase, trabajoSnapshot.id);
 		}
 		return {
-			error: undone ? "No se pudo guardar la venta." : UNKNOWN_CLOSE_ERROR,
+			error: undone
+				? (getZeroSaleError(ventaError) ?? "No se pudo guardar la venta.")
+				: UNKNOWN_CLOSE_ERROR,
 			success: null,
 		};
 	}
@@ -835,7 +844,8 @@ export async function saveTrabajoVentaAction(
 		}
 		return {
 			error: undone
-				? "No se pudo cerrar la venta. Recarga la página y vuelve a intentarlo."
+				? (getZeroSaleError(trabajoError) ??
+					"No se pudo cerrar la venta. Recarga la página y vuelve a intentarlo.")
 				: UNKNOWN_CLOSE_ERROR,
 			success: null,
 		};

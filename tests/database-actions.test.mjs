@@ -570,9 +570,10 @@ for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista
 /**
  * Una base en memoria con un trabajo en venta. `onWrite(table, db)` corre después
  * de cada escritura que cambió algo, como lo haría otra persona en ese momento. Si
- * devuelve un error, la escritura queda hecha pero su respuesta se pierde.
+ * devuelve un error, la escritura queda hecha pero su respuesta se pierde. `reject`
+ * da el código con el que la base rechaza la primera escritura de una tabla.
  */
-function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {}, canDelete = true } = {}) {
+function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {}, canDelete = true, reject = {} } = {}) {
 	const db = {
 		trabajos: [{ id: "t1", status: "open", current_stage: "venta", cotizacion_completed_at: "2026-12-02", venta_completed_at: null }],
 		quotations: [{ id: "q1", trabajo_id: "t1", quotation_number: "C-1", subtotal: total, total, project: "Ana", items: [{ amount: total }] }],
@@ -603,14 +604,19 @@ function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {}, canDe
 				upsert: (values) => ((write = () => (db[table][0] ? Object.assign(db[table][0], values) : db[table].push({ ...values })) && 1), query),
 				update: (values) => ((write = (rows) => rows.map((row) => Object.assign(row, values)).length), query),
 				delete: () => ((write = (rows) => (canDelete || (rows = []), (db[table] = db[table].filter((row) => !rows.includes(row))), rows.length)), query),
-				then: (resolve, reject) => {
+				then: (resolve, reject_) => {
+					if (write && reject[table]) {
+						const error = { code: reject[table] };
+						delete reject[table];
+						return Promise.resolve({ data: null, count: null, error }).then(resolve, reject_);
+					}
 					const rows = db[table].filter((row) => filters.every((test) => test(row)));
 					const count = write ? write(rows) : null;
 					const data = structuredClone(one ? ((write ? db[table] : rows)[0] ?? null) : rows);
 					const lost = count ? onWrite(table, db) : null;
-					if (lost instanceof Promise) return lost.then(() => ({ data, count, error: null })).then(resolve, reject);
-					if (lost) return Promise.resolve({ data: null, count: null, error: lost }).then(resolve, reject);
-					return Promise.resolve({ data, count, error: count === null && write ? { code: "23505" } : null }).then(resolve, reject);
+					if (lost instanceof Promise) return lost.then(() => ({ data, count, error: null })).then(resolve, reject_);
+					if (lost) return Promise.resolve({ data: null, count: null, error: lost }).then(resolve, reject_);
+					return Promise.resolve({ data, count, error: count === null && write ? { code: "23505" } : null }).then(resolve, reject_);
 				},
 			};
 			return query;
@@ -728,6 +734,25 @@ test("si se pierde la respuesta al guardar la venta, no queda cerrada a medias",
 		assert.match((await confirmSaleAction(saleState, saleForm("1000"))).error, /No se pudo guardar la venta/);
 		assert.ok(lost && isOpen(db));
 		assert.deepEqual(db.trabajo_sale_stage, before);
+	}
+});
+
+test("si la base rechaza cerrar en $0, se explica y la venta queda abierta", async () => {
+	for (const [table, code, message] of [
+		["trabajo_sale_stage", "ZS001", /No se puede cerrar una venta de \$0/],
+		["trabajo_sale_stage", "ZS002", /cotización tiene un total de \$0/],
+		["trabajos", "ZS001", /No se puede cerrar una venta de \$0/],
+		["trabajos", "ZS002", /cotización tiene un total de \$0/],
+	]) {
+		for (const sale of [null, { agreed_amount: 1000 }]) {
+			const db = openSaleDatabase({ sale, reject: { [table]: code } });
+			const before = structuredClone(db.trabajo_sale_stage);
+			const result = await confirmSaleAction(saleState, saleForm("1000"));
+			assert.match(result.error, message);
+			assert.equal(result.success, null);
+			assert.ok(isOpen(db));
+			assert.deepEqual(db.trabajo_sale_stage, before);
+		}
 	}
 });
 
