@@ -18,7 +18,7 @@ export default async function PanelesSolaresPage({
 		<AppShell
 			role={shellRole}
 			title={work.agenda?.contact_name || work.intake_name}
-			description="Paneles Solares"
+			description="Paneles solares: visita corta"
 			email={user.email}
 		>
 			<div className="space-y-4">
@@ -26,7 +26,7 @@ export default async function PanelesSolaresPage({
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 						<div className="min-w-0">
 							<h1 className="text-2xl font-semibold tracking-[-0.05em] text-[var(--brand-deep)] sm:text-[1.9rem]">
-								Paneles Solares
+								Paneles solares: visita corta
 							</h1>
 							<p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">
 								Completa el formulario de visita técnica para paneles solares.
