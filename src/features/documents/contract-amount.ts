@@ -1,0 +1,99 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+	formatAmount,
+	isSameAmount,
+} from "@/features/quotations/quotation-confirmation";
+import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
+
+export type ContractAmount =
+	| { status: "ok"; amount: number }
+	/** La cotización cambió y falta confirmar la venta con el monto nuevo. */
+	| { status: "stale"; error: string }
+	/** No se pudo comprobar. */
+	| { status: "unknown"; error: string };
+
+/**
+ * Monto con el que se puede emitir el contrato. Mientras la venta sigue abierta,
+ * `agreedAmount` es una copia del total de la cotización y puede estar viejo.
+ */
+export function getContractAmount({
+	isClosed,
+	agreedAmount,
+	quotationTotal,
+}: {
+	isClosed: boolean;
+	agreedAmount: number;
+	quotationTotal: number | null;
+}): ContractAmount {
+	if (isClosed) return { status: "ok", amount: agreedAmount };
+	if (quotationTotal === null) {
+		return {
+			status: "unknown",
+			error: "No se pudo comprobar el total de la cotización. Vuelve a intentarlo.",
+		};
+	}
+	if (!isSameAmount(agreedAmount, quotationTotal)) {
+		return {
+			status: "stale",
+			error: `La cotización cambió de ${formatAmount(agreedAmount)} a ${formatAmount(quotationTotal)}. Confirma la venta con el monto vigente antes de generar el contrato.`,
+		};
+	}
+	return { status: "ok", amount: agreedAmount };
+}
+
+/** Un enlace de firma guarda el monto con el que se creó: si ya no es el vigente, no sirve. */
+export function isContractOutdated(
+	snapshotAmount: unknown,
+	current: ContractAmount,
+) {
+	if (current.status === "unknown") return false;
+	return (
+		current.status === "stale" ||
+		!isSameAmount(Number(snapshotAmount), current.amount)
+	);
+}
+
+export async function loadContractAmount(
+	supabase: Pick<SupabaseClient, "from">,
+	trabajoId: string,
+): Promise<ContractAmount> {
+	const [trabajo, sale, quotation] = await Promise.all([
+		supabase
+			.from("trabajos")
+			.select("venta_completed_at")
+			.eq("id", trabajoId)
+			.maybeSingle(),
+		supabase
+			.from("trabajo_sale_stage")
+			.select("agreed_amount, completed_at")
+			.eq("trabajo_id", trabajoId)
+			.maybeSingle(),
+		supabase
+			.from("quotations")
+			.select("subtotal, items:quotation_items(amount)")
+			.eq("trabajo_id", trabajoId)
+			.maybeSingle(),
+	]);
+
+	if (trabajo.error || !trabajo.data || sale.error || !sale.data) {
+		return {
+			status: "unknown",
+			error: "No se pudo comprobar el monto de la venta. Vuelve a intentarlo.",
+		};
+	}
+
+	return getContractAmount({
+		isClosed: Boolean(trabajo.data.venta_completed_at && sale.data.completed_at),
+		agreedAmount: Number(sale.data.agreed_amount),
+		quotationTotal:
+			quotation.error || !quotation.data
+				? null
+				: calculateQuotationTotals(
+						(quotation.data.items ?? []).map((item) => ({
+							amount: Number(item.amount),
+						})),
+						Number(quotation.data.subtotal),
+					).total,
+	});
+}

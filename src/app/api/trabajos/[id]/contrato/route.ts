@@ -5,9 +5,11 @@ import {
 	generateContractPdf,
 	getContractFilename,
 } from "@/features/documents/contract-pdf";
+import { loadContractAmount } from "@/features/documents/contract-amount";
 import { buildTrabajoPreviewSubject } from "@/features/documents/preview-data";
 import { getTrabajoDocumentById } from "@/features/trabajos/data";
 import { getCompanySettings } from "@/features/settings/data";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type RouteContext = {
 	params: Promise<{ id: string }>;
@@ -35,6 +37,11 @@ export async function GET(_request: Request, { params }: RouteContext) {
 			{ error: "La venta no tiene un monto acordado válido." },
 			{ status: 422 },
 		);
+	}
+
+	const current = await loadContractAmount(await createSupabaseServerClient(), id);
+	if (current.status !== "ok") {
+		return NextResponse.json({ error: current.error }, { status: 409 });
 	}
 
 	const clientName = buildTrabajoPreviewSubject(
