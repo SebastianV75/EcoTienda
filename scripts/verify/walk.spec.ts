@@ -42,7 +42,7 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await expect(technician.getByText("Minisplit", { exact: true })).toBeVisible();
 		await expect(technician.getByText("Visita inventada para la verificación local.")).toBeVisible();
 		await capture(technician, "04-technician-visit");
-		await technician.getByRole("link", { name: "Abrir formulario Visita Técnica Paneles Solares" }).click();
+		await technician.getByRole("link", { name: "Abrir formulario Paneles solares: levantamiento completo" }).click();
 		await technician.getByLabel("Fecha de realización").fill(today);
 		await technician.getByLabel("Nombre de cliente").fill(`${client.first} ${client.paternal} ${surname}`);
 		await technician.getByLabel("Teléfono", { exact: true }).fill(client.phone);

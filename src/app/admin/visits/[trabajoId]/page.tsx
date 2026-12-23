@@ -18,7 +18,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const formRoutes = [
 	{
-		title: "Visita Técnica Paneles Solares",
+		title: "Paneles solares: levantamiento completo",
 		slug: "visita-paneles",
 	},
 	{
@@ -26,7 +26,7 @@ const formRoutes = [
 		slug: "visita-minisplit",
 	},
 	{
-		title: "Paneles Solares",
+		title: "Paneles solares: visita corta",
 		slug: "paneles-solares",
 	},
 	{
