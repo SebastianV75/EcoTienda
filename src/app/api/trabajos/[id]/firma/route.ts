@@ -11,6 +11,8 @@ import { createSigningToken, signingExpiry } from "@/features/documents/contract
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const ACTIVE_LINK_ERROR = "Ya existe un enlace de firma activo.";
+
 const snapshotAmount = (row: { contract_snapshot: unknown }) => (row.contract_snapshot as { agreedAmount?: number }).agreedAmount;
 
 /** El último contrato firmado. Puede haber después un enlace nuevo, si cambió el monto. */
@@ -23,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const admin = createSupabaseAdminClient();
   // El firmado se lee al final: si el cliente firma en medio, la segunda consulta lo ve.
-  const { data, error } = await admin.from("contract_signing_requests").select("status,expires_at,contract_snapshot").eq("trabajo_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data, error } = await admin.from("contract_signing_requests").select("id,status,expires_at,contract_snapshot").eq("trabajo_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const { data: signed, error: signedError } = await getSignedContract(admin, id);
   if (signedError) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
   const download = new URL(request.url).searchParams.get("download") === "1";
@@ -39,10 +41,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!data) return NextResponse.json({ request: null, signed: null });
   const current = await loadContractAmount(admin, id);
   const expired = data.status === "pending" && new Date(data.expires_at).getTime() <= Date.now();
-  if (expired) await admin.from("contract_signing_requests").update({ status: "expired" }).eq("trabajo_id", id).eq("status", "pending");
+  if (expired) await admin.from("contract_signing_requests").update({ status: "expired" }).eq("id", data.id).eq("status", "pending");
   const outdated = data.status === "pending" && !expired && isContractOutdated(snapshotAmount(data), current);
   return NextResponse.json({
-    request: { status: expired ? "expired" : outdated ? "outdated" : data.status, expiresAt: data.expires_at },
+    request: { id: data.id, status: expired ? "expired" : outdated ? "outdated" : data.status, expiresAt: data.expires_at },
     signed: signed?.signed_pdf_path ? { signerName: signed.signer_name, signedAt: signed.signed_at, amount: snapshotAmount(signed), outdated: needsNewSignature(snapshotAmount(signed), current) } : null,
   });
 }
@@ -56,15 +58,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const current = await loadContractAmount(admin, id);
   if (current.status !== "ok") return NextResponse.json({ error: current.error }, { status: 409 });
   // El pendiente se lee primero: si el cliente firma en medio, la segunda consulta lo ve.
-  const { data: existing } = await admin.from("contract_signing_requests").select("expires_at,contract_snapshot").eq("trabajo_id", id).eq("status", "pending").maybeSingle();
+  const { data: existing } = await admin.from("contract_signing_requests").select("id,expires_at,contract_snapshot").eq("trabajo_id", id).eq("status", "pending").maybeSingle();
   const { data: signed, error: signedError } = await getSignedContract(admin, id);
   if (signedError) return NextResponse.json({ error: "No se pudo consultar el estado." }, { status: 500 });
   if (signed && !needsNewSignature(snapshotAmount(signed), current)) return NextResponse.json({ error: "El contrato ya está firmado.", conflict: true }, { status: 409 });
   if (existing) {
     const expired = new Date(existing.expires_at).getTime() <= Date.now();
     const outdated = isContractOutdated(snapshotAmount(existing), current);
-    if (!expired && !outdated) return NextResponse.json({ error: "Ya existe un enlace de firma activo.", conflict: true }, { status: 409 });
-    await admin.from("contract_signing_requests").update(expired ? { status: "expired" } : { status: "revoked", revoked_at: new Date().toISOString() }).eq("trabajo_id", id).eq("status", "pending");
+    if (!expired && !outdated) return NextResponse.json({ error: ACTIVE_LINK_ERROR, conflict: true }, { status: 409 });
+    // Solo el que se leyó: otra persona pudo reemplazarlo ya por uno nuevo y haberlo enviado.
+    await admin.from("contract_signing_requests").update(expired ? { status: "expired" } : { status: "revoked", revoked_at: new Date().toISOString() }).eq("id", existing.id).eq("status", "pending");
   }
   const clientName = buildTrabajoPreviewSubject(trabajo, "carta-poder").full_name.trim();
   const agreedAmount = current.amount;
@@ -74,16 +77,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const snapshotHash = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
   const { token, tokenHash } = createSigningToken();
   const { error } = await admin.from("contract_signing_requests").insert({ trabajo_id: id, token_hash: tokenHash, expires_at: signingExpiry(), contract_snapshot_sha256: snapshotHash, contract_snapshot: snapshot, created_by: user.id });
-  if (error) return NextResponse.json({ error: "No se pudo generar el enlace." }, { status: error.code === "23505" ? 409 : 500 });
+  if (error?.code === "23505") return NextResponse.json({ error: ACTIVE_LINK_ERROR, conflict: true }, { status: 409 });
+  if (error) return NextResponse.json({ error: "No se pudo generar el enlace." }, { status: 500 });
   const origin = new URL(request.url).origin;
   return NextResponse.json({ url: `${origin}/firma/${token}` });
 }
 
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+/** Revoca el enlace que la persona tiene a la vista (`?request=`), no el que haya ahora. */
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   await requireRole(["admin", "administrative"]);
   const { id } = await params;
+  const requestId = new URL(request.url).searchParams.get("request");
+  if (!requestId) return NextResponse.json({ error: "Recarga la página para revocar el enlace." }, { status: 400 });
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("contract_signing_requests").update({ status: "revoked", revoked_at: new Date().toISOString() }).eq("trabajo_id", id).eq("status", "pending");
+  const { data: revoked, error } = await admin.from("contract_signing_requests").update({ status: "revoked", revoked_at: new Date().toISOString() }).eq("id", requestId).eq("trabajo_id", id).eq("status", "pending").select("id").maybeSingle();
   if (error) return NextResponse.json({ error: "No se pudo revocar el enlace." }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  if (revoked) return NextResponse.json({ ok: true });
+  const { data: current } = await admin.from("contract_signing_requests").select("status").eq("id", requestId).eq("trabajo_id", id).maybeSingle();
+  return NextResponse.json({ error: current?.status === "signed" ? "El cliente ya firmó con este enlace, así que no se revocó." : "Ese enlace ya no estaba activo. Este es el estado actual." }, { status: 409 });
 }

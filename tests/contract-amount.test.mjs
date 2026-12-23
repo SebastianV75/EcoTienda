@@ -4,7 +4,7 @@ import { crc32, deflateSync } from "node:zlib";
 
 import { GET } from "../src/app/api/trabajos/[id]/contrato/route.ts";
 import { GET as readContract, POST as sign } from "../src/app/api/firma/[token]/route.ts";
-import { GET as linkState, POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
+import { DELETE as revokeLink, GET as linkState, POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
 import {
 	getContractAmount,
 	isContractOutdated,
@@ -200,4 +200,83 @@ test("un contrato firmado con otro monto se puede volver a firmar sin perder el 
 	assert.equal((await (await read()).json()).request.status, "pending");
 	assert.equal(await (await read("?download=1")).text(), "t1/primero.pdf");
 	assert.equal((await create()).status, 409);
+});
+
+/** Una tabla de enlaces de verdad: filtra, cambia filas y solo acepta un pendiente. */
+function useLinkTable(links, { total = 1000 } = {}) {
+	useSigningLink({ total });
+	const client = globalThis.__ecotiendaSupabaseAdmin;
+	const from = client.from;
+	let reads = 0;
+	const hooks = { afterRead: () => {} };
+	const addDefaults = (link) => ({
+		trabajo_id: "t1", status: "pending", expires_at: new Date(Date.now() + 86400000).toISOString(),
+		contract_snapshot: { clientName: "Ana Prueba", agreedAmount: 1000 }, ...link,
+	});
+	const rows = links.map(addDefaults);
+	client.from = (table) => {
+		if (table !== "contract_signing_requests") return from(table);
+		let found = rows;
+		let change = null;
+		const run = () => {
+			if (change) for (const row of found) Object.assign(row, change);
+			return found[0] ? structuredClone(found[0]) : null;
+		};
+		const query = {
+			select: () => query, limit: () => query,
+			order: () => ((found = found.toReversed()), query),
+			eq: (column, value) => ((found = found.filter((row) => row[column] === value)), query),
+			update: (values) => ((change = values), query),
+			insert: async (values) => {
+				if (rows.some((row) => row.status === "pending")) return { error: { code: "23505" } };
+				rows.push(addDefaults({ id: `nuevo${rows.length}`, ...values }));
+				return { error: null };
+			},
+			maybeSingle: async () => {
+				const data = run();
+				if (!change) hooks.afterRead(++reads);
+				return { data, error: null };
+			},
+			then: (resolve, reject) => Promise.resolve({ data: run(), error: null }).then(resolve, reject),
+		};
+		return query;
+	};
+	return { rows, hooks };
+}
+
+const revoke = (requestId) =>
+	revokeLink(new Request(`https://example.test/?request=${requestId}`, { method: "DELETE" }), { params: Promise.resolve({ id: "t1" }) });
+const statuses = (rows) => rows.map((row) => row.status);
+
+test("revocar desde una pestaña vieja no cancela el enlace nuevo de otra persona", async () => {
+	const { rows } = useLinkTable([{ id: "viejo", status: "revoked" }, { id: "nuevo" }]);
+	const refused = await revoke("viejo");
+	assert.equal(refused.status, 409);
+	assert.match((await refused.json()).error, /ya no estaba activo/);
+	assert.deepEqual(statuses(rows), ["revoked", "pending"]);
+	assert.equal((await revoke("nuevo")).status, 200);
+	assert.deepEqual(statuses(rows), ["revoked", "revoked"]);
+});
+
+test("revocar un enlace que el cliente ya firmó lo dice y no cambia nada", async () => {
+	const { rows } = useLinkTable([{ id: "s1", status: "signed" }]);
+	const refused = await revoke("s1");
+	assert.equal(refused.status, 409);
+	assert.match((await refused.json()).error, /ya firmó/);
+	assert.deepEqual(statuses(rows), ["signed"]);
+});
+
+test("dos personas que reemplazan un enlace viejo a la vez dejan un solo enlace, y sirve", async () => {
+	const { rows, hooks } = useLinkTable([{ id: "viejo" }], { total: 1500 });
+	const create = () => createLink(new Request("https://example.test", { method: "POST" }), { params: Promise.resolve({ id: "t1" }) });
+	// La otra persona termina cuando la primera ya leyó el enlace viejo.
+	hooks.afterRead = (reads) => {
+		if (reads !== 1) return;
+		Object.assign(rows[0], { status: "revoked" });
+		rows.push({ ...rows[0], id: "de-otra-persona", status: "pending" });
+	};
+	const answer = await create();
+	assert.equal(answer.status, 409);
+	assert.match((await answer.json()).error, /Ya existe un enlace de firma activo/);
+	assert.deepEqual(statuses(rows), ["revoked", "pending"]);
 });
