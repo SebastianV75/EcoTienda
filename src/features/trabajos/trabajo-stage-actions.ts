@@ -9,7 +9,9 @@ import {
 	ZERO_SALE_AMOUNT_ERROR,
 	ZERO_SALE_QUOTATION_ERROR,
 	ZERO_TOTAL_ERROR,
+	getQuotationChangedError,
 	hasPositiveTotal,
+	isSameAmount,
 } from "@/features/quotations/quotation-confirmation";
 import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
 import { hasSupabaseEnv } from "@/lib/env";
@@ -125,6 +127,8 @@ function validateCotizacionInput(formData: FormData): ValidCotizacionInput {
 export type VentaActionState = {
 	error: string | null;
 	success: string | null;
+	/** Total vigente de la cotización cuando no es el que la persona vio. */
+	quotationTotal?: number;
 };
 
 export type VentaFormValues = {
@@ -210,6 +214,9 @@ function validateVentaInput(formData: FormData): ValidVentaInput {
 	return { error: null, values, stagePayload };
 }
 
+const UNKNOWN_CLOSE_ERROR =
+	"No se pudo comprobar si la venta se cerró. Recarga la página y revisa su monto antes de volver a intentarlo.";
+
 type TrabajoSnapshot = {
 	id: string;
 	current_stage: "agenda" | "visita" | "cotizacion" | "venta" | "descargables";
@@ -248,14 +255,121 @@ async function restoreQuotationStage(
 		.upsert(snapshot, { onConflict: "trabajo_id" });
 }
 
-async function restoreSaleStage(
+/**
+ * Guarda la venta solo si sigue como se leyó, para no pisar la de otra persona
+ * que la esté cerrando al mismo tiempo.
+ */
+async function writeSaleStage(
 	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
 	snapshot: SaleStageSnapshot | null,
+	payload: VentaStagePayload,
 ) {
-	if (!snapshot) return;
-	await supabase
+	if (!snapshot) {
+		const { error } = await supabase.from("trabajo_sale_stage").insert(payload);
+		return error?.code === "23505"
+			? { error: null, taken: true }
+			: { error, taken: false };
+	}
+
+	const update = supabase
 		.from("trabajo_sale_stage")
-		.upsert(snapshot, { onConflict: "trabajo_id" });
+		.update(payload, { count: "exact" })
+		.eq("trabajo_id", payload.trabajo_id);
+	const { error, count } = await (snapshot.completed_at
+		? update.eq("completed_at", snapshot.completed_at)
+		: update.is("completed_at", null));
+	return { error, taken: !error && count !== 1 };
+}
+
+/**
+ * Mientras una venta se cierra ya tiene `completed_at` pero su trabajo sigue
+ * abierto. Pasado este tiempo es un cierre que se cortó y se puede retomar.
+ */
+const SALE_CLOSE_WINDOW_MS = 2 * 60 * 1000;
+
+function isSaleBeingClosed(saleStage: SaleStageSnapshot | null) {
+	return Boolean(
+		saleStage?.completed_at &&
+			Date.now() - Date.parse(saleStage.completed_at) < SALE_CLOSE_WINDOW_MS,
+	);
+}
+
+/**
+ * Deshace un cierre y comprueba que no quede nada de él. `completedAt` identifica
+ * lo que escribió este intento: si otra persona cerró la venta mientras tanto, la
+ * suya no se toca.
+ */
+async function undoSaleClose(
+	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+	trabajo: TrabajoSnapshot,
+	saleStage: SaleStageSnapshot | null,
+	completedAt: string,
+) {
+	const fail = (error: { code?: string; message?: string } | null) => {
+		console.error("[undoSaleClose] No se pudo deshacer el cierre", {
+			trabajoId: trabajo.id,
+			code: error?.code,
+			message: error?.message,
+		});
+		return false;
+	};
+
+	const { error: trabajoError } = await supabase
+		.from("trabajos")
+		.update({
+			current_stage: trabajo.current_stage,
+			venta_completed_at: trabajo.venta_completed_at,
+		})
+		.eq("id", trabajo.id)
+		.eq("venta_completed_at", completedAt);
+
+	// Con el trabajo todavía cerrado, su venta debe conservar los datos.
+	if (trabajoError) return fail(trabajoError);
+
+	if (!saleStage) {
+		const { error } = await supabase
+			.from("trabajo_sale_stage")
+			.delete()
+			.eq("trabajo_id", trabajo.id)
+			.eq("completed_at", completedAt);
+		if (error) return fail(error);
+	}
+
+	// Vuelve a quedar abierta. También cubre una venta nueva que los permisos no
+	// dejaron borrar: el borrado no da error, solo no borra.
+	const { error: saleStageError } = await supabase
+		.from("trabajo_sale_stage")
+		.update({ ...saleStage, completed_at: null })
+		.eq("trabajo_id", trabajo.id)
+		.eq("completed_at", completedAt);
+	if (saleStageError) return fail(saleStageError);
+
+	const { data: remaining, error: remainingError } = await supabase
+		.from("trabajo_sale_stage")
+		.select("trabajo_id")
+		.eq("trabajo_id", trabajo.id)
+		.eq("completed_at", completedAt);
+	return remainingError || remaining.length > 0 ? fail(remainingError) : true;
+}
+
+/** El mismo total que muestran las pantallas. */
+async function getCanonicalQuotation(
+	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+	trabajoId: string,
+) {
+	const { data, error } = await supabase
+		.from("quotations")
+		.select("id, subtotal, items:quotation_items(amount)")
+		.eq("trabajo_id", trabajoId)
+		.maybeSingle();
+
+	if (error || !data) return null;
+
+	const { total } = calculateQuotationTotals(
+		(data.items ?? []).map((item) => ({ amount: Number(item.amount) })),
+		Number(data.subtotal),
+	);
+	return { id: data.id as string, total };
 }
 
 type LegacyQuotationSnapshot = {
@@ -588,14 +702,20 @@ export async function saveTrabajoVentaAction(
 		};
 	}
 
-	const { data: canonicalQuotation, error: canonicalQuotationError } =
-		await supabase
-			.from("quotations")
-			.select("id, subtotal, items:quotation_items(amount)")
-			.eq("trabajo_id", trabajoSnapshot.id)
-			.maybeSingle();
+	if (isSaleBeingClosed(saleStageSnapshot)) {
+		return {
+			error:
+				"Ya hay un cierre de esta venta en curso, así que no se guardó este. Espera dos minutos, recarga la página y revísala.",
+			success: null,
+		};
+	}
 
-	if (canonicalQuotationError || !canonicalQuotation) {
+	const canonicalQuotation = await getCanonicalQuotation(
+		supabase,
+		trabajoSnapshot.id,
+	);
+
+	if (!canonicalQuotation) {
 		return {
 			error: "No existe una cotización canónica válida para guardar la venta.",
 			success: null,
@@ -603,15 +723,19 @@ export async function saveTrabajoVentaAction(
 	}
 
 	// La cotización pudo volver a borrador y quedar en $0 después de confirmarse.
-	// Se revisa antes de escribir y con el mismo total que muestra la pantalla.
-	const { total: quotationTotal } = calculateQuotationTotals(
-		(canonicalQuotation.items ?? []).map((item) => ({
-			amount: Number(item.amount),
-		})),
-		Number(canonicalQuotation.subtotal),
-	);
-	if (!hasPositiveTotal(quotationTotal)) {
+	if (!hasPositiveTotal(canonicalQuotation.total)) {
 		return { error: ZERO_SALE_QUOTATION_ERROR, success: null };
+	}
+
+	// Se compara la cotización con la que la persona vio, no con el monto acordado:
+	// ese puede ser distinto a propósito.
+	const seenTotal = getNumber(formData, "quotation_total");
+	if (!isSameAmount(seenTotal, canonicalQuotation.total)) {
+		return {
+			error: getQuotationChangedError(seenTotal, canonicalQuotation.total),
+			success: null,
+			quotationTotal: canonicalQuotation.total,
+		};
 	}
 
 	const quotationStageResult = await ensureTrabajoQuotationStage(
@@ -634,14 +758,26 @@ export async function saveTrabajoVentaAction(
 		};
 	}
 
+	const completedAt = new Date().toISOString();
 	const salePayload: VentaStagePayload = {
 		...result.stagePayload,
+		completed_at: completedAt,
 		quotation_id: canonicalQuotation.id,
 	};
 
-	const { error: ventaError } = await supabase
-		.from("trabajo_sale_stage")
-		.upsert(salePayload, { onConflict: "trabajo_id" });
+	const { error: ventaError, taken } = await writeSaleStage(
+		supabase,
+		saleStageSnapshot,
+		salePayload,
+	);
+
+	if (taken) {
+		return {
+			error:
+				"Otra persona cambió esta venta al mismo tiempo, así que no se guardó la tuya. Recarga la página y revísala.",
+			success: null,
+		};
+	}
 
 	if (ventaError) {
 		console.error("[saveTrabajoVentaAction] Error al guardar etapa de venta", {
@@ -651,20 +787,28 @@ export async function saveTrabajoVentaAction(
 			details: ventaError.details,
 			hint: ventaError.hint,
 		});
-		if (quotationStageResult.created) {
+		// La base pudo guardarla aunque la respuesta no haya llegado.
+		const undone = await undoSaleClose(
+			supabase,
+			trabajoSnapshot,
+			saleStageSnapshot,
+			completedAt,
+		);
+		if (undone && quotationStageResult.created) {
 			await removeCreatedQuotationStage(supabase, trabajoSnapshot.id);
 		}
-		return { error: "No se pudo guardar la venta.", success: null };
+		return {
+			error: undone ? "No se pudo guardar la venta." : UNKNOWN_CLOSE_ERROR,
+			success: null,
+		};
 	}
-
-	const ventaCompletedAt = result.stagePayload.completed_at;
 
 	const { error: trabajoError, count: trabajoUpdateCount } = await supabase
 		.from("trabajos")
 		.update(
 			{
 				current_stage: "descargables",
-				venta_completed_at: ventaCompletedAt,
+				venta_completed_at: completedAt,
 			},
 			{ count: "exact" },
 		)
@@ -680,14 +824,60 @@ export async function saveTrabajoVentaAction(
 			hint: trabajoError?.hint,
 			count: trabajoUpdateCount,
 		});
-		await restoreTrabajo(supabase, trabajoSnapshot);
-		await restoreSaleStage(supabase, saleStageSnapshot);
-		if (quotationStageResult.created) {
+		const undone = await undoSaleClose(
+			supabase,
+			trabajoSnapshot,
+			saleStageSnapshot,
+			completedAt,
+		);
+		if (undone && trabajoError && quotationStageResult.created) {
 			await removeCreatedQuotationStage(supabase, trabajoSnapshot.id);
 		}
 		return {
-			error: "Se guardó la venta, pero no se pudo avanzar el trabajo.",
+			error: undone
+				? "No se pudo cerrar la venta. Recarga la página y vuelve a intentarlo."
+				: UNKNOWN_CLOSE_ERROR,
 			success: null,
+		};
+	}
+
+	// La cotización pudo cambiar entre la revisión y el cierre. Si sigue igual ya
+	// cerrada la venta, el monto que se confirmó era el vigente.
+	const currentQuotation = await getCanonicalQuotation(
+		supabase,
+		trabajoSnapshot.id,
+	);
+	if (
+		!currentQuotation ||
+		!isSameAmount(currentQuotation.total, canonicalQuotation.total)
+	) {
+		const undone = await undoSaleClose(
+			supabase,
+			trabajoSnapshot,
+			saleStageSnapshot,
+			completedAt,
+		);
+		if (undone && quotationStageResult.created) {
+			await removeCreatedQuotationStage(supabase, trabajoSnapshot.id);
+		}
+		if (!undone) return { error: UNKNOWN_CLOSE_ERROR, success: null };
+		if (!currentQuotation) {
+			return {
+				error:
+					"No se pudo comprobar el total de la cotización, así que la venta no se cerró. Vuelve a intentarlo.",
+				success: null,
+			};
+		}
+		if (!hasPositiveTotal(currentQuotation.total)) {
+			return { error: ZERO_SALE_QUOTATION_ERROR, success: null };
+		}
+		return {
+			error: getQuotationChangedError(
+				canonicalQuotation.total,
+				currentQuotation.total,
+			),
+			success: null,
+			quotationTotal: currentQuotation.total,
 		};
 	}
 

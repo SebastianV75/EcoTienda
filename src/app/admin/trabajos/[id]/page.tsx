@@ -764,6 +764,7 @@ export default async function TrabajoDetailPage({
 											agreed_amount: Number(trabajo.venta.agreed_amount),
 											notes: trabajo.venta.notes,
 										}}
+										isAmountCopied
 									/>
 								) : null}
 							</div>

@@ -9,6 +9,8 @@ import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-action
 export type SaleActionState = {
 	error: string | null;
 	success: string | null;
+	/** Total vigente de la cotización cuando no es el que la persona vio. */
+	quotationTotal?: number;
 };
 
 export async function confirmSaleAction(
@@ -21,7 +23,7 @@ export async function confirmSaleAction(
 	);
 
 	if (result.error) {
-		return { error: result.error, success: null };
+		return result;
 	}
 
 	// Revalidar las rutas necesarias

@@ -11,7 +11,10 @@ export type SaleListItem = {
 	intake_phone: string | null;
 	quotation_number: string | null;
 	quotation_id: string | null;
+	/** Monto con el que se cierra la venta o, si ya se cerró, con el que se cerró. */
 	quotation_amount: number;
+	/** Total que tenía la cotización al confirmarse, si la venta sigue abierta. */
+	confirmed_amount: number | null;
 	/** Total actual de la cotización; `null` si el trabajo no tiene. */
 	quotation_total: number | null;
 	confirmed_on: string | null;
@@ -24,10 +27,10 @@ type SaleTrabajoRow = {
 	intake_address_text: string | null;
 	work_type: string | null;
 	intake_phone: string | null;
+	venta_completed_at: string | null;
 };
 
 type SaleStageRow = {
-	id: string;
 	trabajo_id: string;
 	confirmed_on: string | null;
 	agreed_amount: number | null;
@@ -46,7 +49,8 @@ export const getSales = cache(
 			intake_name,
 			intake_address_text,
 			work_type,
-			intake_phone
+			intake_phone,
+			venta_completed_at
 		`)
 			.eq("current_stage", "venta")
 			.neq("status", "archived")
@@ -66,7 +70,7 @@ export const getSales = cache(
 					supabase
 						.from("trabajo_sale_stage")
 						.select(
-							"id, trabajo_id, confirmed_on, agreed_amount, completed_at, notes",
+							"trabajo_id, confirmed_on, agreed_amount, completed_at, notes",
 						)
 						.in("trabajo_id", trabajoIds),
 					supabase
@@ -102,8 +106,16 @@ export const getSales = cache(
 			const saleStage = saleStageByTrabajoId.get(row.id);
 			const quotation = quotationByTrabajoId.get(row.id);
 
+			// Mientras la venta sigue abierta, `agreed_amount` es una copia del total
+			// que tenía la cotización al confirmarse y puede estar viejo.
+			// Sin `venta_completed_at` en el trabajo, el cierre no terminó.
+			const completed = Boolean(
+				row.venta_completed_at && saleStage?.completed_at,
+			);
+			const savedAmount = Number(saleStage?.agreed_amount ?? 0);
+
 			return {
-				id: saleStage?.id || row.id,
+				id: row.id,
 				trabajo_id: row.id,
 				client_name: row.intake_name || "Sin nombre",
 				intake_address_text: row.intake_address_text || null,
@@ -111,10 +123,13 @@ export const getSales = cache(
 				intake_phone: row.intake_phone || null,
 				quotation_number: quotation?.quotation_number || null,
 				quotation_id: quotation?.id || null,
-				quotation_amount: saleStage?.agreed_amount || quotation?.total || 0,
+				quotation_amount: completed
+					? savedAmount
+					: (quotation?.total ?? savedAmount),
+				confirmed_amount: saleStage && !completed ? savedAmount : null,
 				quotation_total: quotation?.total ?? null,
 				confirmed_on: saleStage?.confirmed_on || null,
-				completed: Boolean(saleStage?.completed_at),
+				completed,
 			};
 		});
 
