@@ -767,7 +767,11 @@ export default async function TrabajoDetailPage({
 											Descargar contrato
 										</a>
 									)}
-									<ContractSigningControls trabajoId={trabajo.id} />
+									{/* `key`: el enlace puede dejar de servir si cambia el monto. */}
+									<ContractSigningControls
+										key={`${contractAmount?.status}-${trabajo.venta.agreed_amount}`}
+										trabajoId={trabajo.id}
+									/>
 								</div>
 								{/* Confirmar desde el listado de cotizaciones crea la venta sin completar la etapa. */}
 								{currentStage === "venta" && !trabajo.venta_completed_at ? (
