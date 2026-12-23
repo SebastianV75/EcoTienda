@@ -4,14 +4,14 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 
 **Live:** https://gestion.ecotienda.mx
 
-**Status:** in active development. The main flow is complete: agenda → technical visit → quotation → sale → downloadable documents. Production build passes and 115 automated tests are green.
+**Status:** in active development. The main flow is complete: agenda → technical visit → quotation → sale → downloadable documents. Lint, types, tests and build run on every pull request.
 
 ## What it does
 
 - **Agenda and technical visits.** Assign visits to technicians, with contact details, postal-code geolocation and a visit map.
 - **Quotations and sales.** Build a quotation from catalog items, then turn it into a sale.
 - **Downloadable documents.** Server-side PDF generation for CFE reports, contracts, single-line diagrams and client-location sheets, with a signing flow.
-- **Workers and access.** Admin and technician roles, email invitations, and role-aware routes and policies.
+- **Workers and access.** Admin, office and technician roles, email invitations, and role-aware routes and policies.
 
 ## Stack
 
@@ -64,20 +64,27 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 ## Scripts
 
 ```bash
-pnpm dev      # development server
-pnpm build    # production build
-pnpm lint     # ESLint
+pnpm dev          # development server
+pnpm lint         # ESLint
 pnpm typecheck    # route types and TypeScript
-pnpm test         # 115 automated tests (node:test)
-TEST_DATABASE_URL=postgresql://postgres:x@127.0.0.1:54997/postgres pnpm test  # adds the RLS tests, local PostgreSQL only
-pnpm preview  # OpenNext preview on Cloudflare
-pnpm deploy   # deploy to Cloudflare
+pnpm test         # automated tests (node:test)
+pnpm build        # production build
+pnpm preview      # OpenNext preview on Cloudflare
+pnpm deploy       # deploy to Cloudflare
+```
+
+`pnpm test` skips the database tests (permissions, triggers and SQL functions) unless `TEST_DATABASE_URL` points to a local PostgreSQL. They need `psql`; any other server is refused:
+
+```bash
+docker run -d --rm -e POSTGRES_PASSWORD=x -p 127.0.0.1:54997:5432 postgres:16-alpine
+TEST_DATABASE_URL=postgresql://postgres:x@127.0.0.1:54997/postgres pnpm test
 ```
 
 To verify a change, run `scripts/verify.sh doctor`, `scripts/verify.sh check` (lint and build) and `scripts/verify.sh test`. `scripts/verify.sh --help` lists every command.
 
 ## Documentation
 
+- `AGENTS.md` — code map, tests, migrations, permissions and pull requests
 - `docs/development-plan.md` — phases, ownership and stack decisions
 - `docs/quality-improvement-plan.md` — audit and reliability plan
 - `docs/pdf-generation-guide.md` — server-side PDF pipeline
