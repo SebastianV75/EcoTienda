@@ -34,6 +34,11 @@ import { VentaForm } from "@/features/trabajos/venta-form";
 import { ConfirmQuotationButton } from "@/features/trabajos/components/confirm-quotation-button";
 import { DocumentInfoForm } from "@/features/trabajos/document-info-form";
 import { getContractAmount } from "@/features/documents/contract-amount";
+import {
+	getContractClientName,
+	getContractNameProblem,
+} from "@/features/documents/contract-client-name";
+import { ContractClientNameForm } from "@/features/documents/contract-client-name-form";
 import { ContractSigningControls } from "@/features/documents/contract-signing-controls";
 
 import { DropdownSelect } from "@/features/trabajos/components/dropdown-select";
@@ -135,7 +140,11 @@ export default async function TrabajoDetailPage({
 	searchParams,
 }: {
 	params: Promise<{ id: string }>;
-	searchParams?: Promise<{ diagramSuccess?: string; diagramError?: string }>;
+	searchParams?: Promise<{
+		diagramSuccess?: string;
+		diagramError?: string;
+		contrato?: string;
+	}>;
 }) {
 	const user = await requireRole(["admin", "administrative"]);
 	const { id } = await params;
@@ -210,6 +219,8 @@ export default async function TrabajoDetailPage({
 				quotationTotal: linkedQuotation?.total ?? null,
 			})
 		: null;
+	const contractClientName = getContractClientName(trabajo);
+	const contractNameProblem = getContractNameProblem(contractClientName);
 	const cfeReadiness = trabajo.venta
 		? effectiveDocumentReadiness.cfe
 		: { ready: false, missing: ["venta confirmada"] };
@@ -702,6 +713,7 @@ export default async function TrabajoDetailPage({
 						stage="venta"
 						isCompleted={completedStages.includes("venta")}
 						isCurrentStage={currentStage === "venta"}
+						defaultOpen={pageParams?.contrato === "nombre"}
 					>
 						{!trabajo.venta ? (
 							currentStage === "venta" ? (
@@ -755,25 +767,35 @@ export default async function TrabajoDetailPage({
 										</p>
 									</div>
 								</div>
-								<div className="flex flex-wrap gap-2">
+								<div id="contrato" className="flex scroll-mt-24 flex-wrap gap-2">
 									{contractAmount?.status === "stale" ||
 									contractAmount?.status === "inactive" ? (
 										<p className="w-full text-sm text-amber-800">
 											{contractAmount.error}
 										</p>
-									) : (
+									) : contractNameProblem ? null : (
 										<a
 											href={`/api/trabajos/${trabajo.id}/contrato`}
 											className="ui-primary-action w-full justify-center sm:w-auto"
-											download
 										>
 											Descargar contrato
 										</a>
 									)}
-									{/* `key`: el enlace puede dejar de servir si cambia el monto. */}
+									{/* `key`: el enlace puede dejar de servir si cambia el monto o se corrige el nombre. */}
 									<ContractSigningControls
-										key={`${contractAmount?.status}-${trabajo.venta.agreed_amount}`}
+										key={`${contractAmount?.status}-${trabajo.venta.agreed_amount}-${contractClientName}`}
 										trabajoId={trabajo.id}
+										nameNotice={
+											contractNameProblem &&
+											contractAmount?.status !== "stale" &&
+											contractAmount?.status !== "inactive" ? (
+												<ContractClientNameForm
+													trabajoId={trabajo.id}
+													clientName={contractClientName}
+													problem={contractNameProblem}
+												/>
+											) : null
+										}
 									/>
 								</div>
 								{/* Confirmar desde el listado de cotizaciones crea la venta sin completar la etapa. */}

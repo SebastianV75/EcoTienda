@@ -57,11 +57,12 @@ test("un emoji o una flecha en la visita no impide su reporte", async () => {
 const NAME = "Clara 🌞\tMun\u0303oz\nPérez";
 const PRINTED_NAME = "Clara ? Muñoz Pérez";
 
-test("el contrato se genera y deja a la vista el carácter que no pudo escribir", async () => {
+// Con un emoji en el nombre del cliente el contrato se bloquea: contract-client-name.test.mjs.
+test("el contrato se genera y escribe lo que la letra no tiene", async () => {
 	const lines = drawnLines(
-		await generateContractPdf({ clientName: NAME, companyCity: "Peñón → Sur", agreedAmount: 45000, confirmedOn: "2026-08-05" }),
+		await generateContractPdf({ clientName: "Clara\tMun\u0303oz\nPérez", companyCity: "Peñón → Sur", agreedAmount: 45000, confirmedOn: "2026-08-05" }),
 	);
-	assert.ok(lines.includes(PRINTED_NAME), JSON.stringify(lines));
+	assert.ok(lines.includes("Clara Muñoz Pérez"), JSON.stringify(lines));
 	assert.ok(lines.includes("Peñón -> Sur, el"), JSON.stringify(lines));
 	assert.ok(lines.some((line) => /Monto total acordado: \$45,000\.00/.test(line)), JSON.stringify(lines));
 });

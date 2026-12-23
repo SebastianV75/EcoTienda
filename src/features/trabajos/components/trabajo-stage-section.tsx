@@ -11,6 +11,7 @@ type TrabajoStageSectionProps = {
 	isCurrentStage?: boolean;
 	children: ReactNode;
 	expandable?: boolean;
+	defaultOpen?: boolean;
 };
 
 const statusStyles = {
@@ -25,8 +26,11 @@ export function TrabajoStageSection({
 	isCurrentStage = false,
 	children,
 	expandable = true,
+	defaultOpen = false,
 }: TrabajoStageSectionProps) {
-	const [isOpen, setIsOpen] = useState(() => isCurrentStage || !expandable);
+	const [isOpen, setIsOpen] = useState(
+		() => isCurrentStage || defaultOpen || !expandable,
+	);
 	const [wasCurrentStage, setWasCurrentStage] = useState(isCurrentStage);
 	if (isCurrentStage !== wasCurrentStage) {
 		// Al avanzar de etapa, abre la sección que ahora toca completar.
