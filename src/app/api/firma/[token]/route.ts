@@ -23,6 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   try { signature = validateSignatureDataUrl(body.signature); signerName = validateSignerName(body.signerName, snapshot.clientName); } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Datos inválidos." }, { status: 400 }); }
   const current = await loadContractAmount(admin, data.trabajo_id);
   if (current.status === "unknown") return NextResponse.json({ error: "No se pudo comprobar el contrato. Intenta de nuevo." }, { status: 503 });
+  if (current.status === "inactive") return NextResponse.json({ error: "Este contrato ya no está disponible. Comunícate con la persona de EcoTienda que te envió el enlace." }, { status: 410 });
   if (isContractOutdated(snapshot.agreedAmount, current)) return NextResponse.json({ error: "El monto de este contrato cambió. Pide un enlace nuevo a la persona de EcoTienda que te lo envió." }, { status: 410 });
   const signedAt = new Date().toISOString();
   const pdf = await generateContractPdf({ ...snapshot, signaturePng: signature, signedAt });

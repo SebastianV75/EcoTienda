@@ -11,7 +11,7 @@ Who does what, where, and what must be seen. ✓ means that `walk` goes through 
 | Cotización ✓ | office | `/admin/trabajos/<id>` → `/admin/quotations/<id>/edit` | Saving the visit created the quotation, at $0. It cannot be confirmed until it has a price |
 | Venta ✓ | office | `/admin/trabajos/<id>` | "Confirmar cotización y pasar a Venta" opens the sale, with the total of the quotation under "Monto acordado", which is typed. "Confirmar venta" closes it |
 | Descargables ✓ | office | `/admin/trabajos/<id>` | The PDFs of the quotation and the contract download |
-| Firma ✓ | the client, phone, no session | `/firma/<token>` | "Generar enlace de firma" creates the link. After signing, "Contrato firmado", and the office can download it. A link stops working if the amount changes before signing |
+| Firma ✓ | the client, phone, no session | `/firma/<token>` | "Generar enlace de firma" creates the link. After signing, "Contrato firmado", and the office can download it. A link stops working if the amount changes, the sale is marked as lost or the job is archived before signing |
 
 The client signs twice: in the visit, and later the contract.
 

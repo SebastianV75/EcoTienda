@@ -19,7 +19,7 @@ export function ContractSigningControls({ trabajoId }: { trabajoId: string }) {
   if (!loaded) return <div className="text-xs text-[var(--muted)]">Consultando estado de firma…</div>;
   return <div className="flex flex-wrap items-center gap-2">
     {pending ? <><span className="text-sm font-medium">Enlace enviado</span><span className="text-xs text-[var(--muted)]">Expira: {new Date(request.expiresAt).toLocaleString("es-MX")}</span>{url ? <button type="button" className="ui-secondary-action" onClick={copy}>Copiar enlace</button> : null}<button type="button" className="ui-secondary-action text-red-700" onClick={revoke} disabled={busy}>Revocar</button></> : signed ? <><span className="text-sm font-medium">Contrato firmado</span><span className="text-xs text-[var(--muted)]">{request.signerName} · {request.signedAt ? new Date(request.signedAt).toLocaleString("es-MX") : ""}</span><a className="ui-secondary-action" href={`/api/trabajos/${trabajoId}/firma?download=1`}>Descargar contrato firmado</a></> : canGenerate ? <button type="button" className="ui-secondary-action" onClick={generate} disabled={busy}>Generar enlace de firma</button> : null}
-    {request?.status === "outdated" ? <span className="text-xs text-amber-800">El monto cambió y el enlace anterior ya no sirve.</span> : null}
+    {request?.status === "outdated" ? <span className="text-xs text-amber-800">El enlace anterior ya no sirve: cambió el monto o la venta no se realizó.</span> : null}
     {message ? <span className="text-xs text-[var(--muted)]">{message}</span> : null}
   </div>;
 }
