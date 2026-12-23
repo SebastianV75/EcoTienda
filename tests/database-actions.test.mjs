@@ -732,6 +732,53 @@ test("si otra persona cierra la venta al mismo tiempo, la suya no se pierde", as
 	}
 });
 
+const lostForm = () => {
+	const form = new FormData();
+	form.set("trabajo_id", "t1");
+	return form;
+};
+
+test("una venta cerrada no se marca como no realizada desde una pestaña vieja", async () => {
+	const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	assert.equal((await confirmSaleAction(saleState, saleForm("1000"))).error, null);
+	const closed = structuredClone(db.trabajos[0]);
+	const result = await markSaleAsLostAction(saleState, lostForm());
+	assert.match(result.error, /ya se cerró/);
+	assert.equal(result.success, null);
+	assert.deepEqual(result.closedSale, { amount: 1000, confirmedOn: "2026-12-22" });
+	assert.deepEqual(db.trabajos[0], closed);
+});
+
+test("marcar como no realizada dos veces deja el mismo resultado", async () => {
+	const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	for (let i = 0; i < 2; i++) assert.equal((await markSaleAsLostAction(saleState, lostForm())).error, null);
+	assert.equal(db.trabajos[0].status, "lost");
+});
+
+test("si no se pudo marcar como no realizada, no se da por hecho", async () => {
+	const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	db.trabajos[0].current_stage = "cotizacion";
+	const result = await markSaleAsLostAction(saleState, lostForm());
+	assert.match(result.error, /No se pudo marcar/);
+	assert.equal(result.closedSale, undefined);
+	assert.equal(db.trabajos[0].status, "open");
+});
+
+test("si alguien la marca como no realizada o la archiva mientras se cierra, no queda cerrada", async () => {
+	for (const status of ["lost", "archived"]) {
+		const db = openSaleDatabase({
+			sale: { agreed_amount: 1000 },
+			onWrite: (table) => void (table === "trabajo_sale_stage" && (db.trabajos[0].status = status)),
+		});
+		const before = structuredClone(db.trabajo_sale_stage);
+		const result = await confirmSaleAction(saleState, saleForm("1000"));
+		assert.match(result.error, /Otra persona cambió este trabajo/);
+		assert.equal(db.trabajos[0].status, status);
+		assert.ok(isOpen(db));
+		assert.deepEqual(db.trabajo_sale_stage, before);
+	}
+});
+
 test("si se pierde la respuesta al guardar la venta, no queda cerrada a medias", async () => {
 	for (const sale of [null, { agreed_amount: 1000 }]) {
 		let lost = false;
