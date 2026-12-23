@@ -34,7 +34,7 @@ const { deleteTrabajoAction } = await loadActions("../src/features/trabajos/acti
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
 ]);
 
-const { saveTrabajoCotizacionAction, saveTrabajoVentaAction } = await loadActions("../src/features/trabajos/trabajo-stage-actions.ts", [
+const { saveTrabajoCotizacionAction, saveTrabajoDescargablesAction, saveTrabajoVentaAction } = await loadActions("../src/features/trabajos/trabajo-stage-actions.ts", [
 	['"@/features/quotations/quotation-confirmation"', moduleUrl("../src/features/quotations/quotation-confirmation.ts")],
 	['"@/features/quotations/quotation-items"', moduleUrl("../src/features/quotations/quotation-items.ts")],
 	['import { hasSupabaseEnv } from "@/lib/env";', "const hasSupabaseEnv = () => true;"],
@@ -901,4 +901,35 @@ test("si marcan la venta como no realizada mientras se archiva, la marca no se p
 	assert.equal(db.trabajos[0].status, "archived");
 	assert.equal(db.trabajos[0].archived_previous_status, "lost");
 	assert.equal(db.trabajo_archive_events.length, 1);
+});
+
+test("los descargables de un trabajo archivado no se completan desde una pestaña vieja", async () => {
+	const form = new FormData();
+	form.set("trabajo_id", "t1");
+	const open = () => {
+		const db = openSaleDatabase();
+		Object.assign(db.trabajos[0], { current_stage: "descargables", venta_completed_at: "2026-12-03" });
+		return db;
+	};
+	const db = open();
+	db.trabajos[0].status = "archived";
+	assert.match((await saveTrabajoDescargablesAction(saleState, form)).error, /El trabajo está archivado/);
+	assert.equal(db.trabajos[0].descargables_completed_at, undefined);
+
+	// Lo archivan, o se deshace el cierre de la venta, entre la revisión y la escritura.
+	for (const change of [{ status: "archived" }, { current_stage: "venta", venta_completed_at: null }]) {
+		const race = open();
+		const { from } = globalThis.__deleteTestClient;
+		let uses = 0;
+		globalThis.__deleteTestClient.from = (table) => {
+			if (++uses === 2) Object.assign(race.trabajos[0], change);
+			return from(table);
+		};
+		assert.match((await saveTrabajoDescargablesAction(saleState, form)).error, /Recarga la página/);
+		assert.equal(race.trabajos[0].descargables_completed_at, undefined);
+	}
+
+	const active = open();
+	assert.equal((await saveTrabajoDescargablesAction(saleState, form)).error, null);
+	assert.ok(active.trabajos[0].descargables_completed_at);
 });
