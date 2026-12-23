@@ -41,6 +41,9 @@ const { saveTrabajoCotizacionAction, saveTrabajoVentaAction } = await loadAction
 	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
 ]);
+const { archiveTrabajoAction } = await loadActions("../src/features/trabajos/archive-actions.ts", [
+	['"./archive-rules"', moduleUrl("../src/features/trabajos/archive-rules.ts")],
+]);
 const { confirmSaleAction, markSaleAsLostAction } = await loadActions("../src/features/sales/actions.ts", [
 	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['import { saveTrabajoVentaAction } from "@/features/trabajos/trabajo-stage-actions";', "const saveTrabajoVentaAction = (...args) => globalThis.__saveTrabajoVentaAction(...args);"],
@@ -621,7 +624,7 @@ function openSaleDatabase({ total = 1000, sale = null, onWrite = () => {}, canDe
 					}
 					const rows = db[table].filter((row) => filters.every((test) => test(row)));
 					const count = write ? write(rows) : null;
-					const data = structuredClone(one ? ((write ? db[table] : rows)[0] ?? null) : rows);
+					const data = structuredClone(one ? ((write && !filters.length ? db[table] : rows)[0] ?? null) : rows);
 					const lost = count ? onWrite(table, db) : null;
 					if (lost instanceof Promise) return lost.then(() => ({ data, count, error: null })).then(resolve, reject_);
 					if (lost) return Promise.resolve({ data: null, count: null, error: lost }).then(resolve, reject_);
@@ -876,4 +879,26 @@ test("los datos de la empresa solo se dan por guardados si la base cambió la fi
 	const blocked = await save(0);
 	assert.equal(blocked.success, false);
 	assert.match(blocked.error, /vuelve a entrar/);
+});
+
+test("si marcan la venta como no realizada mientras se archiva, la marca no se pierde", async () => {
+	const form = new FormData();
+	form.set("trabajo_id", "t1");
+	const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	db.trabajo_archive_events = [];
+	const { from } = globalThis.__deleteTestClient;
+	let uses = 0;
+	globalThis.__deleteTestClient.from = (table) => {
+		// La otra persona la marca después de la lectura y antes de la escritura.
+		if (table === "trabajos" && ++uses === 2) db.trabajos[0].status = "lost";
+		return from(table);
+	};
+	assert.match((await archiveTrabajoAction(undefined, form)).error, /Otra persona cambió este trabajo/);
+	assert.equal(db.trabajos[0].status, "lost");
+	assert.deepEqual(db.trabajo_archive_events, []);
+
+	await archiveTrabajoAction(undefined, form);
+	assert.equal(db.trabajos[0].status, "archived");
+	assert.equal(db.trabajos[0].archived_previous_status, "lost");
+	assert.equal(db.trabajo_archive_events.length, 1);
 });
