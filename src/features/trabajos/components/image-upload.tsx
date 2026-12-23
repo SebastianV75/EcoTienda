@@ -137,7 +137,7 @@ export function ImageUpload({
 					"too-large":
 						"La foto es demasiado grande para subirla. Quítala para elegir otra o guardar sin ella.",
 					denied:
-						"No tienes permiso para subir fotos a esta visita. Avisa a la oficina.",
+						"No tienes permiso para subir fotos a esta visita. Avisa a la oficina, o quítala para guardar sin ella.",
 					rejected:
 						"El servidor no aceptó la foto. Reintenta, o quítala para elegir otra.",
 					lost: "Esta foto no alcanzó a subirse antes de cerrar la página. Quita el aviso para tomarla de nuevo o guardar sin ella.",

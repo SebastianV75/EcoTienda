@@ -88,7 +88,7 @@ export function VideoUpload({
 					"too-large":
 						"El video es demasiado grande para subirlo. Quítalo para grabar uno más corto o guardar sin él.",
 					denied:
-						"No tienes permiso para subir videos a esta visita. Avisa a la oficina.",
+						"No tienes permiso para subir videos a esta visita. Avisa a la oficina, o quítalo para guardar sin él.",
 					rejected:
 						"El servidor no aceptó el video. Reintenta, o quítalo para elegir otro.",
 					lost: "Este video no alcanzó a subirse antes de cerrar la página. Quita el aviso para grabarlo de nuevo o guardar sin él.",
