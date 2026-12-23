@@ -29,7 +29,7 @@ export function ActionButton({
 		>
 			<span
 				className={cn(
-					"inline-flex items-center justify-center gap-2",
+					"inline-flex items-center justify-center gap-2 [&>svg]:shrink-0",
 					isPending && "invisible",
 				)}
 			>
