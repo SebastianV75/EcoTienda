@@ -1,0 +1,93 @@
+name: CI
+
+# No secrets here: the build needs no variables and the database is a throwaway container.
+on:
+  pull_request:
+    branches: [dev, main]
+  # Two pull requests that pass on their own can break the branch together.
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # Also turns on pipefail.
+    shell: bash
+
+jobs:
+  lint-types:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 127.0.0.1:54997:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:local-test-only@127.0.0.1:54997/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm test | tee "$RUNNER_TEMP/tests.log"
+      # The database suites skip themselves without a database, and node reports that as a pass
+      # with "skipped 0": look for the mark of a skipped test (spec and TAP reporters).
+      - name: No test was skipped
+        run: |
+          if grep -E '^ *﹣|# SKIP' "$RUNNER_TEMP/tests.log"; then
+            echo "::error::Some tests were skipped"
+            exit 1
+          fi
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+
+  checks:
+    # The one to require if the branches get protected. Without `always()` a failed job would
+    # skip this one, and a skipped required check counts as passed.
+    name: All checks
+    needs: [lint-types, tests, build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          [ "$RESULTS" = "success success success" ]

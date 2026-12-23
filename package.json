@@ -13,7 +13,8 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "lint": "eslint",
-    "test": "node --import ./tests/register-path-aliases.mjs --test tests/**/*.test.mjs"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --import ./tests/register-path-aliases.mjs --test \"tests/**/*.test.mjs\""
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",

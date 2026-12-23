@@ -67,6 +67,7 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 pnpm dev      # development server
 pnpm build    # production build
 pnpm lint     # ESLint
+pnpm typecheck    # route types and TypeScript
 pnpm test         # 115 automated tests (node:test)
 TEST_DATABASE_URL=postgresql://postgres:x@127.0.0.1:54997/postgres pnpm test  # adds the RLS tests, local PostgreSQL only
 pnpm preview  # OpenNext preview on Cloudflare
