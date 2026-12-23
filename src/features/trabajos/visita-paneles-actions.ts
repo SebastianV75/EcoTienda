@@ -51,6 +51,8 @@ export async function saveVisitaPanelesAction(
 	const contactPhone = getString(formData, "contact_phone");
 	const email = getString(formData, "email");
 	const location = getString(formData, "location");
+	// La dirección escrita; sin ella, las coordenadas, como hasta ahora.
+	const address = getString(formData, "location_address") || location;
 	const utilityBill = getString(formData, "utility_bill");
 	const interestPackage = getString(formData, "interest_package");
 	const quotationType = getString(formData, "quotation_type");
@@ -188,7 +190,7 @@ export async function saveVisitaPanelesAction(
 		confirmed_address: existingText(
 			existingVisita,
 			"confirmed_address",
-			location,
+			address,
 		),
 		interest_package: existingText(
 			existingVisita,
@@ -237,7 +239,7 @@ export async function saveVisitaPanelesAction(
 			confirmed_address: existingText(
 				existingVisita,
 				"confirmed_address",
-				location,
+				address,
 			),
 			interest_package: existingText(
 				existingVisita,

@@ -110,6 +110,8 @@ export function VisitaPanelesForm({
 						<VisitField label="Ubicación" className="md:col-span-2">
 							<GoogleMapsPicker
 								name="location"
+								addressName="location_address"
+								forVisit
 								googleMapsApiKey={googleMapsApiKey}
 							/>
 						</VisitField>

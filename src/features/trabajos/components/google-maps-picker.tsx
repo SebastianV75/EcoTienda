@@ -2,11 +2,16 @@
 
 import { useState, useEffect, useId, useRef, useCallback } from "react";
 
+import { coordinatesAfterTyping } from "../visit-location";
 import { useVisitDraftValue } from "./visit-draft";
+
 export type GoogleMapsLocation = {
 	address: string;
 	coordinates: string;
 };
+
+const MAP_UNAVAILABLE =
+	"El mapa no está disponible. Escribe la dirección o usa «Mi ubicación».";
 
 type GoogleMapsPickerProps = {
 	name: string;
@@ -15,6 +20,8 @@ type GoogleMapsPickerProps = {
 	defaultAddress?: string;
 	label?: string;
 	googleMapsApiKey?: string | null;
+	/** En una visita, la dirección se escribe a mano y el punto se guarda aparte. */
+	forVisit?: boolean;
 	onLocationChangeAction?: (location: GoogleMapsLocation) => void;
 };
 
@@ -38,6 +45,7 @@ type GoogleMapInstance = {
 type GoogleMarkerInstance = {
 	getPosition: () => GoogleLatLng | null;
 	setPosition: (position: GoogleLatLng) => void;
+	setVisible: (visible: boolean) => void;
 	addListener: (
 		eventName: string,
 		handler: () => void,
@@ -194,17 +202,28 @@ export function GoogleMapsPicker({
 	addressName,
 	defaultValue: initialCoordinates = "",
 	defaultAddress = "",
-	label = "📍 Seleccionar ubicación en el mapa",
+	forVisit = false,
+	label = forVisit
+		? "Dirección del domicilio"
+		: "📍 Seleccionar ubicación en el mapa",
 	googleMapsApiKey = null,
 	onLocationChangeAction,
 }: GoogleMapsPickerProps) {
 	const defaultValue = useVisitDraftValue(name, initialCoordinates);
+	const initialAddress = useVisitDraftValue(addressName ?? "", defaultAddress);
 	const searchId = useId();
-	const [address, setAddress] = useState(defaultAddress);
+	const [address, setAddress] = useState(initialAddress);
 	const [coordinates, setCoordinates] = useState(defaultValue);
-	const addressRef = useRef(defaultAddress);
+	const addressRef = useRef(initialAddress);
+	const coordinatesRef = useRef(defaultValue);
+	// La sugerencia de donde salió el punto; vacía si es del GPS o del mapa.
+	const suggestionName = `${name}_suggestion`;
+	const initialSuggestion = useVisitDraftValue(suggestionName);
+	const [suggestion, setSuggestion] = useState(initialSuggestion);
+	const suggestionRef = useRef(initialSuggestion);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [mapError, setMapError] = useState<string | null>(null);
 	const [mapLoaded, setMapLoaded] = useState(false);
 	const mapRef = useRef<HTMLDivElement>(null);
 	const markerRef = useRef<GoogleMarkerInstance | null>(null);
@@ -213,10 +232,14 @@ export function GoogleMapsPicker({
 	const scriptLoadedRef = useRef(false);
 
 	const notifyLocationChange = useCallback(
-		(nextAddress: string, nextCoordinates: string) => {
+		(nextAddress: string, nextCoordinates: string, nextSuggestion = "") => {
 			addressRef.current = nextAddress;
+			coordinatesRef.current = nextCoordinates;
+			suggestionRef.current = nextSuggestion;
+			setSuggestion(nextSuggestion);
 			setAddress(nextAddress);
 			setCoordinates(nextCoordinates);
+			if (nextCoordinates) markerRef.current?.setVisible(true);
 			onLocationChangeAction?.({
 				address: nextAddress,
 				coordinates: nextCoordinates,
@@ -225,9 +248,34 @@ export function GoogleMapsPicker({
 		[onLocationChangeAction],
 	);
 
+	const notifyTypedAddress = useCallback(
+		(nextAddress: string) => {
+			const nextCoordinates = forVisit
+				? coordinatesAfterTyping(
+						nextAddress,
+						coordinatesRef.current,
+						suggestionRef.current,
+					)
+				: "";
+			if (forVisit && coordinatesRef.current && !nextCoordinates) {
+				markerRef.current?.setVisible(false);
+			}
+			notifyLocationChange(
+				nextAddress,
+				nextCoordinates,
+				nextCoordinates ? suggestionRef.current : "",
+			);
+		},
+		[forVisit, notifyLocationChange],
+	);
+
 	const notifyCoordinatesChange = useCallback(
 		(nextCoordinates: string) => {
+			coordinatesRef.current = nextCoordinates;
+			suggestionRef.current = "";
+			setSuggestion("");
 			setCoordinates(nextCoordinates);
+			markerRef.current?.setVisible(nextCoordinates !== "");
 			onLocationChangeAction?.({
 				address: addressRef.current,
 				coordinates: nextCoordinates,
@@ -300,6 +348,10 @@ export function GoogleMapsPicker({
 			});
 
 			markerRef.current = marker;
+			// El punto del borrador se quitó antes de que cargara el mapa.
+			if (forVisit && defaultValue && !coordinatesRef.current) {
+				marker.setVisible(false);
+			}
 
 			// Actualizar coordenadas cuando se arrastra el marker
 			marker.addListener("dragend", () => {
@@ -339,26 +391,30 @@ export function GoogleMapsPicker({
 						const lng = place.geometry.location.lng();
 						map.panTo(place.geometry.location);
 						marker.setPosition(place.geometry.location);
-						notifyLocationChange(selectedAddress, `${lat},${lng}`);
+						notifyLocationChange(
+							selectedAddress,
+							`${lat},${lng}`,
+							selectedAddress,
+						);
 						return;
 					}
 
-					notifyLocationChange(selectedAddress, "");
+					notifyTypedAddress(selectedAddress);
 				});
 			}
 
-			setError(null);
+			setMapError(null);
 		} catch (err) {
 			console.error("Error inicializando mapa:", err);
-			setError(
-				"Error al inicializar el mapa. Verifica la consola para más detalles.",
-			);
+			setMapError(MAP_UNAVAILABLE);
 		}
 	}, [
 		defaultValue,
+		forVisit,
 		getCurrentPosition,
 		notifyCoordinatesChange,
 		notifyLocationChange,
+		notifyTypedAddress,
 	]);
 
 	useEffect(() => {
@@ -369,29 +425,28 @@ export function GoogleMapsPicker({
 			null;
 
 		if (!apiKey) {
+			console.error("Falta la clave de Google Maps.");
 			window.setTimeout(() => {
-				setError("Google Maps API key no configurada en .env.local");
+				setMapError(MAP_UNAVAILABLE);
 			}, 0);
 			return;
 		}
 
 		const timeoutId = window.setTimeout(() => {
 			setIsLoading(true);
-			setError(null);
+			setMapError(null);
 
 			loadGoogleMapsScript(apiKey)
 				.then(() => {
 					if (cancelled) return;
 					scriptLoadedRef.current = true;
 					setMapLoaded(true);
-					setError(null);
+					setMapError(null);
 				})
 				.catch((error) => {
 					if (cancelled) return;
 					console.error("Error cargando Google Maps:", error);
-					setError(
-						"No se pudo cargar Google Maps. Verifica tu API key o recarga la página.",
-					);
+					setMapError(MAP_UNAVAILABLE);
 				})
 				.finally(() => {
 					if (!cancelled) setIsLoading(false);
@@ -447,6 +502,12 @@ export function GoogleMapsPicker({
 					{label}
 				</label>
 
+				{forVisit ? (
+					<p id={`${searchId}-help`} className="text-sm text-[var(--muted)]">
+						Calle, número y colonia. Saldrá en los documentos.
+					</p>
+				) : null}
+
 				{/* Buscador de direcciones */}
 				<div className="flex flex-col gap-2 sm:flex-row">
 					<input
@@ -455,7 +516,8 @@ export function GoogleMapsPicker({
 						type="text"
 						value={address}
 						placeholder="Buscar dirección..."
-						onChange={(event) => notifyLocationChange(event.target.value, "")}
+						aria-describedby={forVisit ? `${searchId}-help` : undefined}
+						onChange={(event) => notifyTypedAddress(event.target.value)}
 						onKeyDown={(event) => {
 							if (event.key === "Enter") {
 								event.preventDefault();
@@ -480,7 +542,7 @@ export function GoogleMapsPicker({
 				ref={mapRef}
 				className="h-64 w-full sm:h-[400px] rounded-[18px] border border-[var(--border-soft)] bg-gray-100"
 			>
-				{!mapLoaded && !error && (
+				{!mapLoaded && !mapError && (
 					<div className="flex h-full items-center justify-center">
 						<p className="text-sm text-[var(--muted)]">
 							{isLoading ? "Cargando mapa..." : "Preparando mapa..."}
@@ -495,25 +557,46 @@ export function GoogleMapsPicker({
 					<p className="text-xs text-emerald-700">
 						✓ Coordenadas: {coordinates}
 					</p>
-					<p className="mt-1 text-xs text-emerald-700">
-						💡 Arrastra el pin o haz click en el mapa para ajustar
-					</p>
+					{mapLoaded ? (
+						<p className="mt-1 text-xs text-emerald-700">
+							💡 Arrastra el pin o haz click en el mapa para ajustar
+						</p>
+					) : null}
+					{forVisit ? (
+						<button
+							type="button"
+							onClick={() => {
+								notifyCoordinatesChange("");
+								// El botón desaparece: el foco no debe perderse.
+								inputRef.current?.focus();
+							}}
+							className="ui-secondary-action mt-2"
+						>
+							Quitar punto
+						</button>
+					) : null}
 				</div>
 			)}
 
-			{error && (
-				<div
-					role="alert"
-					className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2"
-				>
-					<p className="text-xs text-rose-700">⚠ {error}</p>
-				</div>
+			{[error, mapError].map((message) =>
+				message ? (
+					<div
+						key={message}
+						role="alert"
+						className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2"
+					>
+						<p className="text-xs text-rose-700">⚠ {message}</p>
+					</div>
+				) : null,
 			)}
 
 			{addressName ? (
 				<input type="hidden" name={addressName} value={address} />
 			) : null}
 			<input type="hidden" name={name} value={coordinates} />
+			{forVisit ? (
+				<input type="hidden" name={suggestionName} value={suggestion} />
+			) : null}
 		</div>
 	);
 }

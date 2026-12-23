@@ -41,6 +41,8 @@ export async function saveVisitaAmpliarAction(
 	const contactPhone = getString(formData, "contact_phone");
 	const email = getString(formData, "email");
 	const location = getString(formData, "location");
+	// La dirección escrita; sin ella, las coordenadas, como hasta ahora.
+	const address = getString(formData, "location_address") || location;
 	const housePhoto = getString(formData, "house_photo");
 	const meterPhoto = getString(formData, "meter_photo");
 	const meterVideo = getString(formData, "meter_video");
@@ -115,7 +117,7 @@ export async function saveVisitaAmpliarAction(
 		confirmed_address: existingText(
 			existingVisita,
 			"confirmed_address",
-			location,
+			address,
 		),
 		interest_package: "Ampliar Sistema",
 		quotation_type: "Ampliación",
@@ -157,7 +159,7 @@ export async function saveVisitaAmpliarAction(
 			confirmed_address: existingText(
 				existingVisita,
 				"confirmed_address",
-				location,
+				address,
 			),
 			interest_package: "Ampliar Sistema",
 			quotation_type: "Ampliación",

@@ -48,6 +48,8 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await technician.getByLabel("Teléfono", { exact: true }).fill(client.phone);
 		await technician.getByRole("button", { name: "Mi ubicación" }).click();
 		await expect(technician.getByText("Coordenadas: 28.6353,-106.0889")).toBeVisible();
+		await technician.getByLabel("Dirección del domicilio").fill("Calle Corregida 456, interior B");
+		await expect(technician.getByText("Coordenadas: 28.6353,-106.0889")).toBeVisible();
 		await technician.getByLabel("Paquete de interés").fill("Paquete de 4 paneles");
 		await technician.getByRole("button", { name: "De contado" }).click();
 		await technician.getByRole("group", { name: "Voltaje" }).getByRole("button", { name: "220v" }).click();
@@ -95,6 +97,8 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 	await test.step("cotización: the office sets the price and confirms it", async () => {
 		await office.goto(`/admin/trabajos/${work}`);
 		await capture(office, "09-office-work", { fullPage: true });
+		await office.getByText("Visita Técnica", { exact: true }).last().click();
+		await expect(office.getByText("Calle Corregida 456, interior B").first()).toBeVisible();
 		await office.getByRole("link", { name: "Editar cotización" }).click();
 		await office.waitForURL(/\/admin\/quotations\/.+\/edit/);
 		await office.getByRole("tab", { name: "Proveedor" }).click();
