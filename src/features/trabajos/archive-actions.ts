@@ -149,7 +149,9 @@ export async function restoreTrabajoAction(
 	const supabase = await createSupabaseServerClient();
 	const { data: trabajo, error: loadError } = await supabase
 		.from("trabajos")
-		.select("id, status, archived_previous_status")
+		.select(
+			"id, status, archived_at, archived_by, archive_reason, archived_previous_status",
+		)
 		.eq("id", trabajoId)
 		.eq("status", "archived")
 		.maybeSingle();
@@ -159,7 +161,7 @@ export async function restoreTrabajoAction(
 	}
 
 	const restoredStatus = getRestoredTrabajoStatus(trabajo.archived_previous_status);
-	const { data: updatedTrabajo, error: updateError } = await supabase
+	const restore = supabase
 		.from("trabajos")
 		.update({
 			status: restoredStatus,
@@ -169,7 +171,14 @@ export async function restoreTrabajoAction(
 			archived_previous_status: null,
 		})
 		.eq("id", trabajoId)
-		.eq("status", "archived")
+		.eq("status", "archived");
+	// Solo si el estado anterior sigue siendo el que se leyó: al deshacer el cierre de una
+	// venta no realizada, su marca se guarda ahí.
+	const { data: updatedTrabajo, error: updateError } = await (
+		trabajo.archived_previous_status === null
+			? restore.is("archived_previous_status", null)
+			: restore.eq("archived_previous_status", trabajo.archived_previous_status)
+	)
 		.select("id")
 		.maybeSingle();
 
@@ -190,12 +199,33 @@ export async function restoreTrabajoAction(
 		});
 
 	if (eventError) {
-		await supabase
+		// Se devuelve todo lo que se borró: sin el estado anterior, la siguiente
+		// restauración olvidaría que la venta estaba marcada como no realizada.
+		const { data: undone } = await supabase
 			.from("trabajos")
-			.update({ status: "archived" })
-			.eq("id", trabajoId);
+			.update({
+				status: "archived",
+				archived_at: trabajo.archived_at,
+				archived_by: trabajo.archived_by,
+				archive_reason: trabajo.archive_reason,
+				archived_previous_status: trabajo.archived_previous_status,
+			})
+			.eq("id", trabajoId)
+			// Si otra persona ya cambió el trabajo restaurado, su cambio se respeta.
+			.eq("status", restoredStatus)
+			.select("id")
+			.maybeSingle();
+
+		if (undone) {
+			return {
+				error: "No se pudo registrar la restauración; no se aplicó el cambio.",
+				success: null,
+			};
+		}
+
+		// Sin revalidar: la página nueva ya no tendría la tarjeta que muestra este aviso.
 		return {
-			error: "No se pudo registrar la restauración; no se aplicó el cambio.",
+			error: "No se pudo registrar la restauración. Recarga la página para ver cómo quedó el trabajo.",
 			success: null,
 		};
 	}

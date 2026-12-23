@@ -41,7 +41,7 @@ const { saveTrabajoCotizacionAction, saveTrabajoDescargablesAction, saveTrabajoV
 	['"@/features/quotations/archived-work"', moduleUrl("../src/features/quotations/archived-work.ts")],
 	['"./rules"', moduleUrl("../src/features/trabajos/rules.ts")],
 ]);
-const { archiveTrabajoAction } = await loadActions("../src/features/trabajos/archive-actions.ts", [
+const { archiveTrabajoAction, restoreTrabajoAction } = await loadActions("../src/features/trabajos/archive-actions.ts", [
 	['"./archive-rules"', moduleUrl("../src/features/trabajos/archive-rules.ts")],
 ]);
 const { confirmSaleAction, markSaleAsLostAction } = await loadActions("../src/features/sales/actions.ts", [
@@ -966,6 +966,66 @@ test("si marcan la venta como no realizada mientras se archiva, la marca no se p
 	assert.equal(db.trabajos[0].status, "archived");
 	assert.equal(db.trabajos[0].archived_previous_status, "lost");
 	assert.equal(db.trabajo_archive_events.length, 1);
+});
+
+const archived = {
+	status: "archived",
+	archived_at: "2026-12-10T18:00:00Z",
+	archived_by: "u1",
+	archive_reason: "Cliente canceló",
+	archived_previous_status: "lost",
+};
+function openArchivedDatabase(options) {
+	const db = openSaleDatabase(options);
+	Object.assign(db.trabajos[0], archived);
+	db.trabajo_archive_events = [];
+	const form = new FormData();
+	form.set("trabajo_id", "t1");
+	return { db, restore: () => restoreTrabajoAction(undefined, form) };
+}
+const archiveOf = ({ trabajos: [row] }) => Object.fromEntries(Object.keys(archived).map((key) => [key, row[key]]));
+
+test("si no se puede registrar la restauración, el archivado queda como estaba y no se olvida la venta perdida", async () => {
+	const { db, restore } = openArchivedDatabase({ reject: { trabajo_archive_events: "08006" } });
+	assert.match((await restore()).error, /no se aplicó el cambio/);
+	assert.deepEqual(archiveOf(db), archived);
+
+	await restore();
+	assert.equal(db.trabajos[0].status, "lost");
+	assert.equal(db.trabajos[0].archived_at, null);
+	assert.equal(db.trabajo_archive_events.length, 1);
+});
+
+test("deshacer una restauración no pisa lo que otra persona cambió, ni afirma que no pasó nada", async () => {
+	let writes = 0;
+	const { db, restore } = openArchivedDatabase({
+		reject: { trabajo_archive_events: "08006" },
+		onWrite: (table, current) => {
+			// Retoman la venta justo después de restaurar el trabajo.
+			if (table === "trabajos" && ++writes === 1) current.trabajos[0].status = "open";
+		},
+	});
+	const { error } = await restore();
+	assert.match(error, /Recarga la página/);
+	assert.doesNotMatch(error, /no se aplicó/);
+	assert.equal(db.trabajos[0].status, "open");
+});
+
+test("si la marca de venta perdida llega mientras se restaura, no se olvida", async () => {
+	for (const previous of ["open", null]) {
+		const { db, restore } = openArchivedDatabase();
+		db.trabajos[0].archived_previous_status = previous;
+		const { from } = globalThis.__deleteTestClient;
+		let uses = 0;
+		globalThis.__deleteTestClient.from = (table) => {
+			if (table === "trabajos" && ++uses === 2) db.trabajos[0].archived_previous_status = "lost";
+			return from(table);
+		};
+		assert.match((await restore()).error, /Inténtalo de nuevo/);
+		assert.deepEqual(archiveOf(db), archived);
+		await restore();
+		assert.equal(db.trabajos[0].status, "lost");
+	}
 });
 
 test("los descargables de un trabajo archivado no se completan desde una pestaña vieja", async () => {
