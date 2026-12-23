@@ -51,7 +51,7 @@ export function VisitaMinisplitForm({
 		useVisitDraftAction(saveVisitaMinisplitAction),
 		initialState,
 	);
-	const { pendingUploads, registerUpload } = useUploadTracker();
+	const { uploads, registerUpload } = useUploadTracker();
 
 	return (
 		<form
@@ -189,7 +189,7 @@ export function VisitaMinisplitForm({
 
 			<VisitSubmitButton
 				isPending={isPending}
-				pendingUploads={pendingUploads}
+				uploads={uploads}
 			/>
 		</form>
 	);

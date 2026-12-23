@@ -681,8 +681,12 @@ export function AgendaItemForm({
 						required
 						rows={4}
 						className="w-full rounded-[18px] border border-[var(--border-soft)] bg-white px-4 py-3 text-[var(--foreground)] outline-none transition duration-200 ease-out focus:border-emerald-300"
+						aria-describedby="descripcion-help"
 						placeholder="Notas útiles para el equipo"
 					/>
+					<p id="descripcion-help" className="text-sm leading-6 text-[var(--muted)]">
+						El técnico asignado verá esta nota.
+					</p>
 				</div>
 			</div>
 

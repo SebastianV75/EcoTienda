@@ -37,7 +37,7 @@ export default async function VisitaPanelesPage({
 							href={hubHref}
 							className="ui-secondary-action"
 						>
-							Volver al hub
+							Volver a la visita
 						</Link>
 					</div>
 				</section>

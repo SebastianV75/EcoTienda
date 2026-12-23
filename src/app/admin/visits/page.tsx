@@ -23,7 +23,7 @@ export default async function VisitsPage() {
 		visitItems = await getAgendaItemsByType("visita_tecnica");
 	} catch {
 		visitsNotice =
-			"No pudimos cargar las visitas técnicas en este momento. Podés abrir la agenda completa e intentar de nuevo sin perder el acceso al panel.";
+			"No pudimos cargar las visitas técnicas en este momento. Puedes abrir la agenda completa e intentar de nuevo sin perder el acceso al panel.";
 	}
 
 	const orderedVisitItems = orderVisitsByProgress(visitItems);
@@ -68,7 +68,7 @@ export default async function VisitsPage() {
 					<div className="mt-4 flex flex-wrap gap-3 text-sm text-[var(--muted)]">
 						{hasVisitsError ? (
 							<span>
-								Intentá de nuevo desde Agenda o recargando esta vista.
+								Intenta de nuevo desde Agenda o recargando esta vista.
 							</span>
 						) : (
 							<>

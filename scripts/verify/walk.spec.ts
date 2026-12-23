@@ -39,6 +39,8 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await expect(technician.getByText(surname).filter({ visible: true }).first()).toBeVisible();
 		await capture(technician, "03-technician-home");
 		await technician.goto(`/admin/visits/${work}`);
+		await expect(technician.getByText("Minisplit", { exact: true })).toBeVisible();
+		await expect(technician.getByText("Visita inventada para la verificación local.")).toBeVisible();
 		await capture(technician, "04-technician-visit");
 		await technician.getByRole("link", { name: "Abrir formulario Visita Técnica Paneles Solares" }).click();
 		await technician.getByLabel("Fecha de realización").fill(today);
@@ -124,6 +126,20 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 	});
 
 	await test.step("venta: the office closes the sale", async () => {
+		// In its own tab: the job stays open as it was.
+		const sales = await office.context().newPage();
+		await sales.goto("/admin/sales");
+		for (const [name, size] of [["desktop", { width: 1280, height: 800 }], ["360px", { width: 360, height: 800 }]] as const) {
+			await sales.setViewportSize(size);
+			for (const label of ["Venta realizada", "Venta no realizada"]) {
+				const button = sales.getByRole("button", { name: label, exact: true }).first();
+				const [box, icon] = [await button.boundingBox(), await button.locator("svg").boundingBox()];
+				// The icon is beside the text, not above it: both are centered in the button.
+				expect(Math.abs(box!.y + box!.height / 2 - (icon!.y + icon!.height / 2)), `${label}, ${name}`).toBeLessThan(3);
+			}
+			await capture(sales, `11-office-sales-${name}`, { fullPage: true });
+		}
+		await sales.close();
 		await expect(office.getByText(/Total de la cotización: .*45,?000/)).toBeVisible();
 		await office.getByLabel("Monto acordado").fill("45000");
 		await capture(office, "11-office-sale", { fullPage: true });

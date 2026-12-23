@@ -6,10 +6,13 @@ export default function AdminLoading() {
 		<AppShell
 			role="admin"
 			navigationLoading
-			title="Tablero operativo"
-			description="Cargando el resumen de la operación…"
+			title="Cargando…"
+			description="Un momento, por favor."
 		>
 			<div className="space-y-4">
+				<p role="status" className="sr-only">
+					Cargando…
+				</p>
 				<section className="rounded-panel border border-[var(--border-soft)] bg-white p-4 shadow-panel sm:p-5">
 					<Skeleton className="h-3 w-36 rounded-full" />
 					<div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">

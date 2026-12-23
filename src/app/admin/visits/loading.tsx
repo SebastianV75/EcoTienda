@@ -24,7 +24,7 @@ export default function VisitsLoading() {
 			role="admin"
 			navigationLoading
 			title="Visitas"
-			description="Seguimiento de visitas desde Agenda. Abrí cada trabajo y dejá listo el siguiente paso."
+			description="Seguimiento de visitas desde Agenda. Abre cada trabajo y deja listo el siguiente paso."
 		>
 			<div className="space-y-4">
 				<section className="rounded-panel border border-[var(--border-soft)] bg-white p-4 shadow-panel sm:p-5">

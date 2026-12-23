@@ -51,7 +51,7 @@ export function VisitaAmpliarForm({
 		useVisitDraftAction(saveVisitaAmpliarAction),
 		initialState,
 	);
-	const { pendingUploads, registerUpload } = useUploadTracker();
+	const { uploads, registerUpload } = useUploadTracker();
 
 	return (
 		<form
@@ -293,7 +293,7 @@ export function VisitaAmpliarForm({
 
 			<VisitSubmitButton
 				isPending={isPending}
-				pendingUploads={pendingUploads}
+				uploads={uploads}
 			/>
 		</form>
 	);

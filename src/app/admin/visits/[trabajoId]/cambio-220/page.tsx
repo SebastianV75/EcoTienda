@@ -37,7 +37,7 @@ export default async function Cambio220Page({
 							href={hubHref}
 							className="ui-secondary-action"
 						>
-							Volver al hub
+							Volver a la visita
 						</Link>
 					</div>
 				</section>
