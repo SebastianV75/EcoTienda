@@ -73,6 +73,8 @@ pnpm preview  # OpenNext preview on Cloudflare
 pnpm deploy   # deploy to Cloudflare
 ```
 
+To verify a change, run `scripts/verify.sh doctor`, `scripts/verify.sh check` (lint and build) and `scripts/verify.sh test`. `scripts/verify.sh --help` lists every command.
+
 ## Documentation
 
 - `docs/development-plan.md` — phases, ownership and stack decisions
