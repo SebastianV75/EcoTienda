@@ -76,6 +76,17 @@ export function isContractOutdated(
 	);
 }
 
+/**
+ * Un contrato firmado solo se repite si ya hay otro monto confirmado. Mientras no se
+ * confirme, o si la venta no se realizó, sigue siendo el contrato del trabajo.
+ */
+export function needsNewSignature(
+	signedAmount: unknown,
+	current: ContractAmount,
+) {
+	return current.status === "ok" && isContractOutdated(signedAmount, current);
+}
+
 export async function loadContractAmount(
 	supabase: Pick<SupabaseClient, "from">,
 	trabajoId: string,
