@@ -98,7 +98,7 @@ export async function archiveTrabajoAction(
 		return {
 			error: updateError
 				? "No se pudo archivar el trabajo. Inténtalo de nuevo."
-				: "Otra persona cambió este trabajo al mismo tiempo, así que no se archivó. Recarga la página y revísalo.",
+				: "Otra persona cambió este trabajo al mismo tiempo. Recarga la página para ver cómo quedó.",
 			success: null,
 		};
 	}
