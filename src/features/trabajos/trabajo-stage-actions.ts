@@ -12,6 +12,7 @@ import {
 	ZERO_SALE_AMOUNT_ERROR,
 	ZERO_SALE_QUOTATION_ERROR,
 	ZERO_TOTAL_ERROR,
+	formatAmount,
 	getQuotationChangedError,
 	hasPositiveTotal,
 	isSameAmount,
@@ -133,6 +134,10 @@ export type VentaActionState = {
 	success: string | null;
 	/** Total vigente de la cotización cuando no es el que la persona vio. */
 	quotationTotal?: number;
+	/** La venta ya estaba cerrada: con qué quedó. */
+	closedSale?: { amount: number; confirmedOn: string | null };
+	/** Está marcada como no realizada y la persona no lo tenía a la vista. */
+	isMarkedLost?: boolean;
 };
 
 export type VentaFormValues = {
@@ -218,6 +223,9 @@ function validateVentaInput(formData: FormData): ValidVentaInput {
 	return { error: null, values, stagePayload };
 }
 
+const MARKED_LOST_ERROR =
+	"Esta venta está marcada como no realizada, así que no se cerró. Si el cliente la retomó, confírmala desde el trabajo.";
+
 const UNKNOWN_CLOSE_ERROR =
 	"No se pudo comprobar si la venta se cerró. Recarga la página y revisa su monto antes de volver a intentarlo.";
 
@@ -236,6 +244,8 @@ type TrabajoSnapshot = {
 	venta_completed_at: string | null;
 	descargables_completed_at: string | null;
 };
+
+type SaleTrabajoSnapshot = TrabajoSnapshot & { status: TrabajoStatus };
 
 type QuotationStageSnapshot = CotizacionStagePayload;
 
@@ -312,7 +322,7 @@ function isSaleBeingClosed(saleStage: SaleStageSnapshot | null) {
  */
 async function undoSaleClose(
 	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-	trabajo: TrabajoSnapshot,
+	trabajo: SaleTrabajoSnapshot,
 	saleStage: SaleStageSnapshot | null,
 	completedAt: string,
 ) {
@@ -325,17 +335,36 @@ async function undoSaleClose(
 		return false;
 	};
 
-	const { error: trabajoError } = await supabase
+	const { error: trabajoError, count: reopened } = await supabase
 		.from("trabajos")
-		.update({
-			current_stage: trabajo.current_stage,
-			venta_completed_at: trabajo.venta_completed_at,
-		})
+		.update(
+			{
+				current_stage: trabajo.current_stage,
+				venta_completed_at: trabajo.venta_completed_at,
+			},
+			{ count: "exact" },
+		)
 		.eq("id", trabajo.id)
 		.eq("venta_completed_at", completedAt);
 
 	// Con el trabajo todavía cerrado, su venta debe conservar los datos.
 	if (trabajoError) return fail(trabajoError);
+
+	// El cierre le quitó la marca de no realizada. Si mientras tanto lo archivaron,
+	// sigue archivado y la marca vuelve al restaurarlo.
+	if (reopened && trabajo.status === "lost") {
+		for (const [status, mark] of [
+			["open", { status: "lost" }],
+			["archived", { archived_previous_status: "lost" }],
+		] as const) {
+			const { error } = await supabase
+				.from("trabajos")
+				.update(mark)
+				.eq("id", trabajo.id)
+				.eq("status", status);
+			if (error) return fail(error);
+		}
+	}
 
 	if (!saleStage) {
 		const { error } = await supabase
@@ -691,14 +720,22 @@ export async function saveTrabajoVentaAction(
 	}
 
 	const trabajoSnapshot =
-		(trabajoSnapshotResult.data as
-			| (TrabajoSnapshot & { status: TrabajoStatus })
-			| null) ?? null;
+		(trabajoSnapshotResult.data as SaleTrabajoSnapshot | null) ?? null;
 	const saleStageSnapshot =
 		(saleStageSnapshotResult.data as SaleStageSnapshot | null) ?? null;
 
 	if (trabajoSnapshot?.status === "archived") {
 		return { error: ARCHIVED_WORK_ERROR, success: null };
+	}
+
+	// Con una sola de las dos fechas el cierre quedó a medias, y se puede completar.
+	if (trabajoSnapshot?.venta_completed_at && saleStageSnapshot?.completed_at) {
+		const amount = Number(saleStageSnapshot.agreed_amount);
+		return {
+			error: `Esta venta ya estaba cerrada por ${formatAmount(amount)}, así que no se guardó este cierre.`,
+			success: null,
+			closedSale: { amount, confirmedOn: saleStageSnapshot.confirmed_on },
+		};
 	}
 
 	if (
@@ -712,6 +749,12 @@ export async function saveTrabajoVentaAction(
 			error: "La cotización debe estar completada antes de confirmar la venta.",
 			success: null,
 		};
+	}
+
+	// Retomar una venta no realizada es válido, pero solo a sabiendas.
+	const isRetaken = trabajoSnapshot.status === "lost";
+	if (isRetaken && getString(formData, "sale_status") !== "lost") {
+		return { error: MARKED_LOST_ERROR, success: null, isMarkedLost: true };
 	}
 
 	if (isSaleBeingClosed(saleStageSnapshot)) {
@@ -823,6 +866,7 @@ export async function saveTrabajoVentaAction(
 			{
 				current_stage: "descargables",
 				venta_completed_at: completedAt,
+				...(isRetaken ? { status: "open" } : {}),
 			},
 			{ count: "exact" },
 		)

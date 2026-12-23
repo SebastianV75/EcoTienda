@@ -782,6 +782,71 @@ test("si alguien la marca como no realizada o la archiva mientras se cierra, no 
 	}
 });
 
+for (const [route, close] of [["el trabajo", saveTrabajoVentaAction], ["la lista de ventas", confirmSaleAction]]) {
+	test(`desde ${route}, una pestaña vieja no cierra una venta marcada como no realizada`, async () => {
+		const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+		db.trabajos[0].status = "lost";
+		const before = structuredClone([db.trabajos, db.trabajo_sale_stage]);
+		const result = await close(saleState, saleForm("1000"));
+		assert.match(result.error, /marcada como no realizada, así que no se cerró/);
+		assert.equal(result.isMarkedLost, true);
+		assert.deepEqual([db.trabajos, db.trabajo_sale_stage], before);
+	});
+
+	test(`desde ${route}, cerrar una venta ya cerrada dice cómo quedó`, async () => {
+		openSaleDatabase({ sale: { agreed_amount: 1000 } });
+		assert.equal((await close(saleState, saleForm("900", "1000"))).error, null);
+		const result = await close(saleState, saleForm("1000"));
+		assert.match(result.error, /ya estaba cerrada por \$900\.00/);
+		assert.deepEqual(result.closedSale, { amount: 900, confirmedOn: "2026-12-22" });
+	});
+}
+
+test("retomar a sabiendas una venta no realizada la cierra y quita la marca", async () => {
+	const form = saleForm("1000");
+	form.set("sale_status", "lost");
+	const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	db.trabajos[0].status = "lost";
+	assert.equal((await saveTrabajoVentaAction(saleState, form)).error, null);
+	assert.equal(db.trabajos[0].status, "open");
+	assert.equal(db.trabajos[0].current_stage, "descargables");
+
+	// Si el cierre se deshace, vuelve a quedar como no realizada.
+	const undone = openSaleDatabase({ sale: { agreed_amount: 1000 }, onWrite: (table) => void (table === "trabajos" && undone.setTotal(1500)) });
+	undone.trabajos[0].status = "lost";
+	assert.equal((await saveTrabajoVentaAction(saleState, form)).quotationTotal, 1500);
+	assert.ok(isOpen(undone));
+	assert.equal(undone.trabajos[0].status, "lost");
+});
+
+test("si archivan el trabajo mientras se retoma la venta, deshacer el cierre no lo desarchiva", async () => {
+	const form = saleForm("1000");
+	form.set("sale_status", "lost");
+	let archived = false;
+	const db = openSaleDatabase({
+		sale: { agreed_amount: 1000 },
+		onWrite(table) {
+			if (table !== "trabajos" || archived) return;
+			archived = true;
+			Object.assign(db.trabajos[0], { status: "archived", archived_previous_status: "open" });
+			db.setTotal(1500);
+		},
+	});
+	db.trabajos[0].status = "lost";
+	assert.equal((await saveTrabajoVentaAction(saleState, form)).quotationTotal, 1500);
+	assert.ok(isOpen(db));
+	assert.equal(db.trabajos[0].status, "archived");
+	assert.equal(db.trabajos[0].archived_previous_status, "lost");
+});
+
+test("un cierre al que le falta la fecha de la venta se puede completar", async () => {
+	const db = openSaleDatabase({ sale: { agreed_amount: 1000 } });
+	db.trabajos[0].venta_completed_at = "2026-12-03";
+	assert.equal((await confirmSaleAction(saleState, saleForm("1000"))).error, null);
+	assert.equal(db.trabajos[0].current_stage, "descargables");
+	assert.ok(db.trabajo_sale_stage[0].completed_at);
+});
+
 test("si se pierde la respuesta al guardar la venta, no queda cerrada a medias", async () => {
 	for (const sale of [null, { agreed_amount: 1000 }]) {
 		let lost = false;

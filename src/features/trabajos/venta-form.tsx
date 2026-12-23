@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { Input, Textarea } from "@/components/ui/field";
@@ -26,6 +27,8 @@ type VentaFormProps = {
 	defaultValues?: Partial<VentaFormValues>;
 	/** El monto guardado es una copia del total de la cotización, no uno acordado aparte. */
 	isAmountCopied?: boolean;
+	/** La venta está marcada como no realizada: cerrarla es retomarla. */
+	isMarkedLost?: boolean;
 };
 
 const initialState: VentaActionState = {
@@ -43,7 +46,9 @@ export function VentaForm({
 	quotationTotal,
 	defaultValues = {},
 	isAmountCopied = false,
+	isMarkedLost = false,
 }: VentaFormProps) {
+	const router = useRouter();
 	const [state, formAction] = useActionState(
 		saveTrabajoVentaAction,
 		initialState,
@@ -56,9 +61,12 @@ export function VentaForm({
 	const [amount, setAmount] = useState(
 		String((isAmountCopied ? quotationTotal : undefined) ?? savedAmount ?? ""),
 	);
+	// Igual con la marca de no realizada: cuenta la que tenía a la vista.
+	const [seenLost, setSeenLost] = useState(isMarkedLost);
 	const [handledState, setHandledState] = useState(state);
 	if (state !== handledState) {
 		setHandledState(state);
+		if (state.isMarkedLost) setSeenLost(true);
 		if (state.quotationTotal !== undefined) {
 			// Un monto igual al total anterior quedó viejo; uno distinto se acordó.
 			if (seenTotal !== undefined && isSameAmount(Number(amount), seenTotal)) {
@@ -91,6 +99,7 @@ export function VentaForm({
 			<Input type="hidden" name="trabajo_id" value={trabajoId} />
 			<Input type="hidden" name="quotation_id" value={quotationId} />
 			<Input type="hidden" name="quotation_total" value={seenTotal ?? ""} />
+			<Input type="hidden" name="sale_status" value={seenLost ? "lost" : ""} />
 
 			<div className="grid gap-4 md:grid-cols-2">
 				<div className="space-y-2.5">
@@ -166,9 +175,29 @@ export function VentaForm({
 				</p>
 			) : null}
 
-			{state.error ? (
+			{seenLost ? (
+				<p role="status" className="text-sm text-amber-800">
+					{state.isMarkedLost ? "La venta no se cerró. " : null}
+					Está marcada como no realizada: si el cliente la retomó, confírmala y
+					dejará de estarlo.
+				</p>
+			) : null}
+
+			{state.error && !state.isMarkedLost ? (
 				<p className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
 					{state.error}
+					{state.closedSale ? (
+						<>
+							{" "}
+							<button
+								type="button"
+								onClick={() => router.refresh()}
+								className="font-semibold underline"
+							>
+								Ver cómo quedó
+							</button>
+						</>
+					) : null}
 				</p>
 			) : null}
 

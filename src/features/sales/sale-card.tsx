@@ -61,10 +61,16 @@ export function SaleCard({ sale }: SaleCardProps) {
 	// se guarda aparte para que otro aviso no regrese la tarjeta al monto viejo.
 	const [newTotal, setNewTotal] = useState<{ was: number; is: number }>();
 
-	// La tarjeta pudo quedarse vieja: si el servidor avisó que la venta ya se cerró,
-	// se muestra como quedó.
-	const { closedSale } = state;
+	// La tarjeta pudo quedarse vieja: si el servidor avisó que la venta ya se cerró o
+	// se marcó como no realizada, se muestra como quedó, hasta que la página traiga
+	// datos nuevos.
+	const [answeredSale, setAnsweredSale] = useState(sale);
+	const isStaleAnswer =
+		answeredSale !== sale && Boolean(state.closedSale || state.isMarkedLost);
+	const { closedSale, isMarkedLost, error }: Partial<SaleActionState> =
+		isStaleAnswer ? {} : state;
 	const completed = sale.completed || closedSale !== undefined;
+	const isOpen = !completed && !isMarkedLost;
 	const confirmedOn = closedSale?.confirmedOn ?? sale.confirmed_on;
 
 	const isZeroTotal =
@@ -101,6 +107,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 				formData,
 			);
 			setState(result);
+			setAnsweredSale(sale);
 			if (result.quotationTotal !== undefined) {
 				setNewTotal({ was: sale.quotation_amount, is: result.quotationTotal });
 			}
@@ -125,6 +132,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 				formData,
 			);
 			setState(result);
+			setAnsweredSale(sale);
 
 			if (!result.error) {
 				router.refresh();
@@ -173,6 +181,11 @@ export function SaleCard({ sale }: SaleCardProps) {
 								/>
 							</svg>
 							Completada
+						</Badge>
+					)}
+					{isMarkedLost && (
+						<Badge className="border-rose-200 bg-rose-50 text-rose-800">
+							No realizada
 						</Badge>
 					)}
 				</div>
@@ -286,7 +299,7 @@ export function SaleCard({ sale }: SaleCardProps) {
 				)}
 
 				{/* Action buttons */}
-				{!completed ? (
+				{isMarkedLost ? null : isOpen ? (
 					<div className="flex flex-col gap-2 sm:flex-row">
 						{isZeroTotal ? (
 							<button
@@ -369,12 +382,12 @@ export function SaleCard({ sale }: SaleCardProps) {
 				)}
 
 				{/* Messages */}
-				{!completed && isZeroTotal && (
+				{isOpen && isZeroTotal && (
 					<p id={reasonId} className="text-sm text-amber-800">
 						{ZERO_SALE_QUOTATION_ERROR}
 					</p>
 				)}
-				{!completed && !isZeroTotal && changedSinceConfirmed && (
+				{isOpen && !isZeroTotal && changedSinceConfirmed && (
 					<p className="text-sm text-amber-800">
 						El monto guardado era de{" "}
 						{formatAmount(sale.confirmed_amount ?? 0)} y la cotización es de{" "}
@@ -382,10 +395,10 @@ export function SaleCard({ sale }: SaleCardProps) {
 						cotización.
 					</p>
 				)}
-				{state.error && (
+				{error && (
 					<StatusFeedback variant="warning">
-						{state.error}
-						{closedSale && (
+						{error}
+						{(closedSale || isMarkedLost) && (
 							<>
 								{" "}
 								<Link
