@@ -47,7 +47,7 @@ See it fail before the fix, apply the fix, `up`, and see it pass. Then leave a p
 
 On the phone the header shows only the title; its description is on the desktop.
 
-The test also fails on a browser error, a 5xx answer or a request to another site.
+The test also fails on a browser error, a 5xx answer or a request to another site. A WebSocket to another site is blocked, but does not fail the test.
 
 ## Evidence
 
