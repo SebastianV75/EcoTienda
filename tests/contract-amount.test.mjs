@@ -4,11 +4,7 @@ import { crc32, deflateSync } from "node:zlib";
 
 import { GET } from "../src/app/api/trabajos/[id]/contrato/route.ts";
 import { GET as readContract, POST as sign } from "../src/app/api/firma/[token]/route.ts";
-<<<<<<< HEAD
 import { GET as linkState, POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
-=======
-import { POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
->>>>>>> origin/dev
 import {
 	getContractAmount,
 	isContractOutdated,
@@ -89,11 +85,7 @@ test("la descarga del contrato se niega mientras el monto está viejo", async ()
 });
 
 /** Un trabajo con enlace de firma por $1,000 y la venta abierta. */
-<<<<<<< HEAD
 function useSigningLink({ total, status = "open", saleError = null, links }) {
-=======
-function useSigningLink({ total, status = "open", saleError = null }) {
->>>>>>> origin/dev
 	const venta = { agreed_amount: total, confirmed_on: "2026-12-02", completed_at: null };
 	const link = {
 		id: "s1", trabajo_id: "t1", status: "pending",
@@ -176,7 +168,6 @@ for (const status of ["lost", "archived"]) {
 		assert.deepEqual(writes, []);
 	});
 }
-<<<<<<< HEAD
 
 test("un contrato firmado solo se repite si ya hay otro monto confirmado", () => {
 	assert.equal(needsNewSignature(1000, { status: "ok", amount: 1500 }), true);
@@ -210,5 +201,3 @@ test("un contrato firmado con otro monto se puede volver a firmar sin perder el 
 	assert.equal(await (await read("?download=1")).text(), "t1/primero.pdf");
 	assert.equal((await create()).status, 409);
 });
-=======
->>>>>>> origin/dev
