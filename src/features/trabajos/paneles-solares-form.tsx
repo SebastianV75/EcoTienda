@@ -51,7 +51,7 @@ export function PanelesSolaresForm({
 		useVisitDraftAction(savePanelesSolaresAction),
 		initialState,
 	);
-	const { pendingUploads, registerUpload } = useUploadTracker();
+	const { uploads, registerUpload } = useUploadTracker();
 
 	return (
 		<form
@@ -187,7 +187,7 @@ export function PanelesSolaresForm({
 
 			<VisitSubmitButton
 				isPending={isPending}
-				pendingUploads={pendingUploads}
+				uploads={uploads}
 			/>
 		</form>
 	);
