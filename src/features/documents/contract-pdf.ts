@@ -9,6 +9,7 @@ import {
 import { getContractTemplateBytes } from "./contract-template";
 import { defaultCompanySettings } from "@/features/settings/defaults";
 import { getBusinessToday } from "@/lib/business-date";
+import { toPrintableLine } from "@/lib/pdf-text";
 
 export type ContractPdfData = {
 	clientName: string;
@@ -54,15 +55,16 @@ function drawFittedText(
 		align?: "left" | "center";
 	},
 ) {
+	const line = toPrintableLine(text, font);
 	let size = fontSize;
-	while (size > 6 && font.widthOfTextAtSize(text, size) > maxWidth) {
+	while (size > 6 && font.widthOfTextAtSize(line, size) > maxWidth) {
 		size -= 0.25;
 	}
 
-	const textWidth = font.widthOfTextAtSize(text, size);
+	const textWidth = font.widthOfTextAtSize(line, size);
 	const drawX = align === "center" ? x + (maxWidth - textWidth) / 2 : x;
 
-	page.drawText(text, {
+	page.drawText(line, {
 		x: drawX,
 		y,
 		size,
