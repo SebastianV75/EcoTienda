@@ -3,6 +3,7 @@ import test from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 
 import { GET } from "../src/app/api/trabajos/[id]/contrato/route.ts";
+import SigningPage from "../src/app/firma/[token]/page.tsx";
 import { GET as readContract, POST as sign } from "../src/app/api/firma/[token]/route.ts";
 import { DELETE as revokeLink, GET as linkState, POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
 import {
@@ -429,4 +430,28 @@ test("un enlace revocado o vencido no se firma, tampoco si cambia mientras se fi
 		assert.notEqual(during.rows[0].status, "signed");
 		assert.equal(during.files.size, 0);
 	}
+});
+
+test("si se pierde la conexión y otra firma ya ganó, solo se borra el archivo propio", async () => {
+	const state = openLinkForSigning();
+	assert.equal((await signLink(drawSignature(90))).status, 200);
+	Object.assign(state.rows[0], { status: "pending" });
+	state.hooks.claim = async () => (Object.assign(state.rows[0], { status: "signed" }), connectionLost);
+	assert.equal((await signLink()).status, 409);
+	await assertSignedPdfDownloads(state);
+});
+
+test("quien recarga la página después de firmar ve que quedó, y sin conexión no se le dice que el enlace ya no sirve", async () => {
+	const open = async () => (await SigningPage(linkParams)).props.children.at(-1).props.signed;
+	const { rows, client } = openLinkForSigning();
+	assert.equal(await open(), false);
+	await signLink();
+	assert.equal(await open(), true);
+	Object.assign(rows[0], { status: "revoked" });
+	await assert.rejects(open(), /NEXT_NOT_FOUND/);
+	client.from = () => {
+		const query = { select: () => query, eq: () => query, maybeSingle: async () => connectionLost };
+		return query;
+	};
+	await assert.rejects(open(), /No se pudo consultar/);
 });
