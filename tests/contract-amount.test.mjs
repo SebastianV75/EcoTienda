@@ -10,9 +10,10 @@ import {
 	isContractOutdated,
 	needsNewSignature,
 } from "../src/features/documents/contract-amount.ts";
+import { hashSigningToken } from "../src/features/documents/contract-signing.ts";
 
-/** PNG de 3x3 con todos los puntos negros. */
-const drawnSignature = (() => {
+/** PNG de 3x3 con todos los puntos del mismo gris. */
+function drawSignature(gray) {
 	const chunk = (type, data) => {
 		const out = Buffer.alloc(12 + data.length);
 		out.writeUInt32BE(data.length, 0);
@@ -22,7 +23,7 @@ const drawnSignature = (() => {
 		return out;
 	};
 	const header = Buffer.from([0, 0, 0, 3, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
-	const row = Buffer.from([0, ...Array(3).fill([0, 0, 0, 255]).flat()]);
+	const row = Buffer.from([0, ...Array(3).fill([gray, gray, gray, 255]).flat()]);
 	const png = Buffer.concat([
 		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
 		chunk("IHDR", header),
@@ -30,7 +31,8 @@ const drawnSignature = (() => {
 		chunk("IEND", Buffer.alloc(0)),
 	]);
 	return `data:image/png;base64,${png.toString("base64")}`;
-})();
+}
+const drawnSignature = drawSignature(0);
 
 test("con la venta abierta, el contrato exige el total vigente de la cotización", () => {
 	const open = { trabajoStatus: "open", isClosed: false, agreedAmount: 1000 };
@@ -127,10 +129,10 @@ function useSigningLink({ total, status = "open", saleError = null, links }) {
 	return writes;
 }
 
-function signRequest() {
+function signRequest(signature = drawnSignature) {
 	return new Request("https://example.test", {
 		method: "POST",
-		body: JSON.stringify({ signerName: "Ana Prueba", consent: true, signature: drawnSignature }),
+		body: JSON.stringify({ signerName: "Ana Prueba", consent: true, signature }),
 	});
 }
 
@@ -291,4 +293,140 @@ test("consultar el estado vence solo el enlace que se leyó, no uno nuevo", asyn
 	const answer = await linkState(new Request("https://example.test"), { params: Promise.resolve({ id: "t1" }) });
 	assert.equal((await answer.json()).request.id, "viejo");
 	assert.deepEqual(statuses(rows), ["expired", "pending"]);
+});
+
+/**
+ * Un enlace por firmar, con Storage y con `claim_contract_signing_request` como en la base
+ * (contract-signing.db.test.mjs prueba la función real). `hooks.claim` corta la conexión.
+ */
+function openLinkForSigning(link = {}) {
+	// eslint-disable-next-line react-hooks/rules-of-hooks -- es un ayudante de estas pruebas, no un hook
+	const { rows, hooks } = useLinkTable([{ id: "s1", token_hash: hashSigningToken("abc"), signed_pdf_path: null, ...link }]);
+	const files = new Map();
+	const client = globalThis.__ecotiendaSupabaseAdmin;
+	client.storage = {
+		from: () => ({
+			upload: async (path, pdf) => {
+				const error = files.has(path) ? { message: "The resource already exists" } : null;
+				if (!error) files.set(path, Buffer.from(pdf));
+				await hooks.afterUpload?.();
+				return { error };
+			},
+			remove: async (paths) => (paths.forEach((path) => files.delete(path)), { error: null }),
+			download: async (path) => (files.has(path) ? { data: new Blob([files.get(path)]), error: null } : { data: null, error: { message: "Object not found" } }),
+		}),
+	};
+	const claim = async (_name, args) => {
+		const row = rows.find((found) => found.token_hash === args.p_token_hash && found.status === "pending" && new Date(found.expires_at) > new Date());
+		if (!row) return { data: null, error: { code: "P0001", message: "invalid_or_used_token" } };
+		Object.assign(row, { status: "signed", signature_sha256: args.p_signature_sha256, signed_pdf_path: args.p_signed_pdf_path });
+		return { data: row, error: null };
+	};
+	client.rpc = (name, args) => (hooks.claim ? hooks.claim(() => claim(name, args)) : claim(name, args));
+	return { rows, hooks, files, client };
+}
+
+const connectionLost = { data: null, error: { code: "", message: "TypeError: fetch failed" } };
+const linkParams = { params: Promise.resolve({ token: "abc" }) };
+const signLink = (signature) => sign(signRequest(signature), linkParams);
+async function assertSignedPdfDownloads({ rows, files }) {
+	assert.equal(rows[0].status, "signed");
+	assert.deepEqual([...files.keys()], [rows[0].signed_pdf_path]);
+	const pdf = await readContract(new Request("https://example.test"), linkParams);
+	assert.equal(pdf.status, 200);
+	assert.deepEqual(Buffer.from(await pdf.arrayBuffer()), files.get(rows[0].signed_pdf_path));
+}
+
+test("si la firma se guarda pero se pierde la respuesta, el PDF se conserva", async () => {
+	const state = openLinkForSigning();
+	state.hooks.claim = async (claim) => (await claim(), connectionLost);
+	assert.equal((await signLink()).status, 200);
+	await assertSignedPdfDownloads(state);
+});
+
+test("si tampoco se puede comprobar cómo quedó, no se borra nada y reintentar lo confirma", async () => {
+	const state = openLinkForSigning();
+	const { from } = state.client;
+	state.hooks.claim = async (claim) => {
+		await claim();
+		state.client.from = () => {
+			const query = { select: () => query, eq: () => query, maybeSingle: async () => connectionLost };
+			return query;
+		};
+		return connectionLost;
+	};
+	assert.equal((await signLink()).status, 503);
+	// Sin conexión con la base no se dice que el enlace venció.
+	assert.equal((await signLink()).status, 503);
+	assert.equal((await readContract(new Request("https://example.test"), linkParams)).status, 503);
+	state.client.from = from;
+	assert.equal((await signLink()).status, 200);
+	await assertSignedPdfDownloads(state);
+	// Quien no hizo esa firma no recibe un «listo».
+	assert.equal((await signLink(drawSignature(90))).status, 409);
+	await assertSignedPdfDownloads(state);
+});
+
+test("una firma que llega a la base después del error conserva su PDF", async () => {
+	const state = openLinkForSigning();
+	let late;
+	state.hooks.claim = async (claim) => ((late = claim), connectionLost);
+	assert.equal((await signLink()).status, 503);
+	await late();
+	await assertSignedPdfDownloads(state);
+});
+
+test("si el proceso se corta entre subir el PDF y registrar la firma, el enlace sigue sirviendo", async () => {
+	const state = openLinkForSigning();
+	state.hooks.afterUpload = () => {
+		throw new Error("proceso cortado");
+	};
+	await assert.rejects(signLink());
+	const [leftover] = state.files.keys();
+	assert.equal(state.rows[0].status, "pending");
+	state.hooks.afterUpload = undefined;
+	assert.equal((await signLink()).status, 200);
+	assert.notEqual(state.rows[0].signed_pdf_path, leftover);
+	state.files.delete(leftover);
+	await assertSignedPdfDownloads(state);
+});
+
+test("un enlace que ya estaba trabado por un archivo sobrante se puede firmar", async () => {
+	const state = openLinkForSigning();
+	state.files.set("t1/s1.pdf", Buffer.from("sobrante"));
+	assert.equal((await signLink()).status, 200);
+	state.files.delete("t1/s1.pdf");
+	await assertSignedPdfDownloads(state);
+});
+
+for (const [name, second, statuses] of [
+	["dos firmas distintas a la vez: queda una entera y la otra se rechaza", drawSignature(90), [200, 409]],
+	["la misma firma enviada dos veces a la vez queda una sola vez", drawnSignature, [200, 200]],
+]) {
+	test(name, async () => {
+		const state = openLinkForSigning();
+		// Las dos suben su PDF antes de que alguna registre la firma.
+		let uploads = 0;
+		let bothUploaded;
+		const ready = new Promise((resolve) => (bothUploaded = resolve));
+		state.hooks.afterUpload = () => (++uploads === 2 && bothUploaded(), ready);
+		const answers = await Promise.all([signLink(), signLink(second)]);
+		assert.deepEqual(answers.map((answer) => answer.status).sort(), statuses);
+		await assertSignedPdfDownloads(state);
+	});
+}
+
+test("un enlace revocado o vencido no se firma, tampoco si cambia mientras se firma", async () => {
+	const closed = { revoked: { status: "revoked" }, expired: { expires_at: new Date(Date.now() - 1000).toISOString() } };
+	for (const change of Object.values(closed)) {
+		const before = openLinkForSigning(change);
+		assert.equal((await signLink()).status, 410);
+		assert.equal(before.files.size, 0);
+
+		const during = openLinkForSigning();
+		during.hooks.afterUpload = () => void Object.assign(during.rows[0], change);
+		assert.equal((await signLink()).status, 410);
+		assert.notEqual(during.rows[0].status, "signed");
+		assert.equal(during.files.size, 0);
+	}
 });
