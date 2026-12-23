@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { formatAmount } from "@/features/quotations/quotation-confirmation";
-type SigningRequest = { status: "pending" | "signed" | "revoked" | "expired" | "outdated"; expiresAt: string };
+type SigningRequest = { id: string; status: "pending" | "signed" | "revoked" | "expired" | "outdated"; expiresAt: string };
 /** `outdated`: la venta tiene otro monto confirmado y falta firmarlo. */
 type SignedContract = { signerName: string | null; signedAt: string | null; amount: number; outdated: boolean };
 type SigningState = { request: SigningRequest | null; signed: SignedContract | null };
@@ -17,7 +17,7 @@ export function ContractSigningControls({ trabajoId }: { trabajoId: string }) {
     return () => { cancelled = true; };
   }, [trabajoId]);
   async function generate() { setBusy(true); setMessage(""); const response = await fetch(`/api/trabajos/${trabajoId}/firma`, { method: "POST" }); const body = await response.json().catch(() => ({})); setBusy(false); if (!response.ok) { setMessage(body.error ?? "No se pudo generar."); await refresh(); return; } setUrl(body.url); setMessage("Enlace generado por 7 días."); await refresh(); }
-  async function revoke() { setBusy(true); const response = await fetch(`/api/trabajos/${trabajoId}/firma`, { method: "DELETE" }); setBusy(false); if (!response.ok) { setMessage("No se pudo revocar el enlace."); return; } setUrl(null); setMessage("Enlace revocado."); await refresh(); }
+  async function revoke() { if (!request) return; setBusy(true); setMessage(""); const response = await fetch(`/api/trabajos/${trabajoId}/firma?request=${request.id}`, { method: "DELETE" }); const body = await response.json().catch(() => ({})); setBusy(false); if (response.ok || response.status === 409) setUrl(null); setMessage(response.ok ? "Enlace revocado." : (body.error ?? "No se pudo revocar el enlace.")); await refresh(); }
   async function copy() { if (!url) return; await navigator.clipboard.writeText(url); setMessage("Enlace copiado."); }
   /* La API ya regresa "expired" si el enlace venció. */ const pending = request?.status === "pending"; const isSigned = Boolean(signed && !signed.outdated);
   if (!loaded) return <div className="text-xs text-[var(--muted)]">Consultando estado de firma…</div>;

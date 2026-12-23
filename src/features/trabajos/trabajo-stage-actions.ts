@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 
 import { requireRole } from "@/features/auth/session";
-import { getArchivedWorkError } from "@/features/quotations/archived-work";
+import {
+	ARCHIVED_WORK_ERROR,
+	getArchivedWorkError,
+} from "@/features/quotations/archived-work";
 import {
 	ZERO_AMOUNT_ERROR,
 	ZERO_SALE_AMOUNT_ERROR,
@@ -16,6 +19,7 @@ import {
 import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
 import { hasSupabaseEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { TrabajoStatus } from "@/types/trabajo";
 
 import {
 	canAdvanceTrabajoStage,
@@ -658,16 +662,11 @@ export async function saveTrabajoVentaAction(
 
 	const supabase = await createSupabaseServerClient();
 
-	const archivedError = await getArchivedWorkError(supabase, {
-		trabajoId: result.values.trabajo_id,
-	});
-	if (archivedError) return { error: archivedError, success: null };
-
 	const [trabajoSnapshotResult, saleStageSnapshotResult] = await Promise.all([
 		supabase
 			.from("trabajos")
 			.select(
-				"id, current_stage, visita_completed_at, cotizacion_completed_at, venta_completed_at, descargables_completed_at",
+				"id, status, current_stage, visita_completed_at, cotizacion_completed_at, venta_completed_at, descargables_completed_at",
 			)
 			.eq("id", result.values.trabajo_id)
 			.maybeSingle(),
@@ -692,9 +691,15 @@ export async function saveTrabajoVentaAction(
 	}
 
 	const trabajoSnapshot =
-		(trabajoSnapshotResult.data as TrabajoSnapshot | null) ?? null;
+		(trabajoSnapshotResult.data as
+			| (TrabajoSnapshot & { status: TrabajoStatus })
+			| null) ?? null;
 	const saleStageSnapshot =
 		(saleStageSnapshotResult.data as SaleStageSnapshot | null) ?? null;
+
+	if (trabajoSnapshot?.status === "archived") {
+		return { error: ARCHIVED_WORK_ERROR, success: null };
+	}
 
 	if (
 		!trabajoSnapshot ||
@@ -822,7 +827,9 @@ export async function saveTrabajoVentaAction(
 			{ count: "exact" },
 		)
 		.eq("id", result.values.trabajo_id)
-		.eq("current_stage", "venta");
+		.eq("current_stage", "venta")
+		// Si mientras tanto se marcó como no realizada o se archivó, no se cierra.
+		.eq("status", trabajoSnapshot.status);
 
 	if (trabajoError || trabajoUpdateCount !== 1) {
 		console.error("[saveTrabajoVentaAction] Error al completar trabajo", {
@@ -844,8 +851,10 @@ export async function saveTrabajoVentaAction(
 		}
 		return {
 			error: undone
-				? (getZeroSaleError(trabajoError) ??
-					"No se pudo cerrar la venta. Recarga la página y vuelve a intentarlo.")
+				? trabajoError
+					? (getZeroSaleError(trabajoError) ??
+						"No se pudo cerrar la venta. Recarga la página y vuelve a intentarlo.")
+					: "Otra persona cambió este trabajo mientras cerrabas la venta, así que no se cerró. Recarga la página y revísalo."
 				: UNKNOWN_CLOSE_ERROR,
 			success: null,
 		};
