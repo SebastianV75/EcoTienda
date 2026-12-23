@@ -992,6 +992,8 @@ export async function saveTrabajoDescargablesAction(
 			{ count: "exact" },
 		)
 		.eq("id", result.values.trabajo_id)
+		// Si mientras tanto se archivó o se deshizo el cierre de la venta, no se completa.
+		.eq("venta_completed_at", trabajoSnapshot.venta_completed_at)
 		.neq("status", "archived");
 
 	if (trabajoError || count !== 1) {

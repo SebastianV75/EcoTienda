@@ -844,16 +844,18 @@ test("los descargables de un trabajo archivado no se completan desde una pestañ
 	assert.match((await saveTrabajoDescargablesAction(saleState, form)).error, /El trabajo está archivado/);
 	assert.equal(db.trabajos[0].descargables_completed_at, undefined);
 
-	// Lo archivan después de la revisión y antes de la escritura.
-	const race = open();
-	const { from } = globalThis.__deleteTestClient;
-	let uses = 0;
-	globalThis.__deleteTestClient.from = (table) => {
-		if (++uses === 2) race.trabajos[0].status = "archived";
-		return from(table);
-	};
-	assert.match((await saveTrabajoDescargablesAction(saleState, form)).error, /Recarga la página/);
-	assert.equal(race.trabajos[0].descargables_completed_at, undefined);
+	// Lo archivan, o se deshace el cierre de la venta, entre la revisión y la escritura.
+	for (const change of [{ status: "archived" }, { current_stage: "venta", venta_completed_at: null }]) {
+		const race = open();
+		const { from } = globalThis.__deleteTestClient;
+		let uses = 0;
+		globalThis.__deleteTestClient.from = (table) => {
+			if (++uses === 2) Object.assign(race.trabajos[0], change);
+			return from(table);
+		};
+		assert.match((await saveTrabajoDescargablesAction(saleState, form)).error, /Recarga la página/);
+		assert.equal(race.trabajos[0].descargables_completed_at, undefined);
+	}
 
 	const active = open();
 	assert.equal((await saveTrabajoDescargablesAction(saleState, form)).error, null);
