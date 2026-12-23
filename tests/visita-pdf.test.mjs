@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName } from "pdf-lib";
 
 import {
 	buildVisitaPdfData,
@@ -105,6 +105,44 @@ test("genera un PDF legible y pagina textos largos", async () => {
 	assert.equal(pdf.getPage(0).getWidth(), 612);
 	assert.equal(pdf.getPage(0).getHeight(), 792);
 });
+
+// Encabezado correcto y contenido dañado o cortado.
+const DAMAGED_PNG = "data:image/png;base64,iVBORw0KGgo=";
+const DAMAGED_JPG = "data:image/jpeg;base64,/9j/4AAQ";
+const VALID_PNG =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+const countImages = (pdf) =>
+	pdf.context
+		.enumerateIndirectObjects()
+		.filter(([, object]) => object.dict?.get(PDFName.of("Subtype")) === PDFName.of("Image")).length;
+
+const reportWith = (visita) =>
+	generateVisitaPdf(
+		buildVisitaPdfData(
+			buildTrabajoFixture({
+				visita: { ...buildTrabajoFixture().visita, ...visita },
+			}),
+		),
+	);
+
+for (const [kind, damaged] of [["PNG", DAMAGED_PNG], ["JPG", DAMAGED_JPG], ["PNG cortado", VALID_PNG.slice(0, -40)]]) {
+	test(`una firma y una foto dañadas (${kind}) no impiden el reporte ni las demás imágenes`, async () => {
+		const pdf = await PDFDocument.load(
+			await reportWith({
+				signature_asset_id: damaged,
+				roof_attributes: { roof_image: damaged },
+				utility_bill_asset_id: VALID_PNG,
+			}),
+		);
+		const onlyValid = await PDFDocument.load(
+			await reportWith({ signature_asset_id: null, utility_bill_asset_id: VALID_PNG }),
+		);
+
+		assert.ok(countImages(onlyValid) > 0);
+		assert.equal(countImages(pdf), countImages(onlyValid));
+	});
+}
 
 test("devuelve null cuando la visita no existe", () => {
 	assert.equal(

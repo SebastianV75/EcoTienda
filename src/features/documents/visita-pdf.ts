@@ -292,15 +292,14 @@ async function loadPdfImage(pdf: PDFDocument, source: string) {
 		}
 		if (imageUrl.origin !== configuredOrigin) return null;
 
-		let response: Response;
 		try {
-			response = await fetch(imageUrl);
+			const response = await fetch(imageUrl);
+			if (!response.ok) return null;
+			contentType = response.headers.get("content-type")?.split(";")[0] ?? "";
+			bytes = new Uint8Array(await response.arrayBuffer());
 		} catch {
 			return null;
 		}
-		if (!response.ok) return null;
-		contentType = response.headers.get("content-type")?.split(";")[0] ?? "";
-		bytes = new Uint8Array(await response.arrayBuffer());
 	}
 
 	const isPng =
@@ -310,8 +309,12 @@ async function loadPdfImage(pdf: PDFDocument, source: string) {
 		contentType === "image/jpeg" ||
 		(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff);
 
-	if (isPng) return pdf.embedPng(bytes);
-	if (isJpeg) return pdf.embedJpg(bytes);
+	try {
+		if (isPng) return await pdf.embedPng(bytes);
+		if (isJpeg) return await pdf.embedJpg(bytes);
+	} catch {
+		// Imagen dañada o cortada: el reporte sale sin ella.
+	}
 	return null;
 }
 
