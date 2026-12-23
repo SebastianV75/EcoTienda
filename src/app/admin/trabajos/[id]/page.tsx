@@ -202,6 +202,7 @@ export default async function TrabajoDetailPage({
 	const cfePreviewSubject = buildTrabajoPreviewSubject(trabajo, "cfe");
 	const contractAmount = trabajo.venta
 		? getContractAmount({
+				trabajoStatus: trabajo.status,
 				isClosed: Boolean(
 					trabajo.venta_completed_at && trabajo.venta.completed_at,
 				),
@@ -754,7 +755,8 @@ export default async function TrabajoDetailPage({
 									</div>
 								</div>
 								<div className="flex flex-wrap gap-2">
-									{contractAmount?.status === "stale" ? (
+									{contractAmount?.status === "stale" ||
+									contractAmount?.status === "inactive" ? (
 										<p className="w-full text-sm text-amber-800">
 											{contractAmount.error}
 										</p>

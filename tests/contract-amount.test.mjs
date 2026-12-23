@@ -3,7 +3,7 @@ import test from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 
 import { GET } from "../src/app/api/trabajos/[id]/contrato/route.ts";
-import { POST as sign } from "../src/app/api/firma/[token]/route.ts";
+import { GET as readContract, POST as sign } from "../src/app/api/firma/[token]/route.ts";
 import { POST as createLink } from "../src/app/api/trabajos/[id]/firma/route.ts";
 import {
 	getContractAmount,
@@ -32,7 +32,7 @@ const drawnSignature = (() => {
 })();
 
 test("con la venta abierta, el contrato exige el total vigente de la cotización", () => {
-	const open = { isClosed: false, agreedAmount: 1000 };
+	const open = { trabajoStatus: "open", isClosed: false, agreedAmount: 1000 };
 	assert.deepEqual(getContractAmount({ ...open, quotationTotal: 1000 }), { status: "ok", amount: 1000 });
 	const stale = getContractAmount({ ...open, quotationTotal: 1500 });
 	assert.equal(stale.status, "stale");
@@ -42,9 +42,18 @@ test("con la venta abierta, el contrato exige el total vigente de la cotización
 
 test("una venta cerrada conserva su monto acordado aunque la cotización cambie", () => {
 	assert.deepEqual(
-		getContractAmount({ isClosed: true, agreedAmount: 900, quotationTotal: 1500 }),
+		getContractAmount({ trabajoStatus: "open", isClosed: true, agreedAmount: 900, quotationTotal: 1500 }),
 		{ status: "ok", amount: 900 },
 	);
+});
+
+test("una venta no realizada o archivada no tiene contrato, salvo que después se cierre", () => {
+	const sale = { agreedAmount: 1000, quotationTotal: 1000 };
+	const status = (trabajoStatus, isClosed) => getContractAmount({ ...sale, trabajoStatus, isClosed }).status;
+	assert.equal(status("lost", false), "inactive");
+	assert.equal(status("lost", true), "ok");
+	assert.equal(status("archived", false), "inactive");
+	assert.equal(status("archived", true), "inactive");
 });
 
 test("un enlace de firma deja de servir cuando cambia su monto", () => {
@@ -59,7 +68,7 @@ test("la descarga del contrato se niega mientras el monto está viejo", async ()
 	const venta = { agreed_amount: 1000, confirmed_on: "2026-12-02", completed_at: null };
 	globalThis.__ecotiendaTrabajosData = { trabajoLookups: [], trabajosById: new Map([["t1", { venta }]]) };
 	const rows = {
-		trabajos: { venta_completed_at: null },
+		trabajos: { status: "open", venta_completed_at: null },
 		trabajo_sale_stage: venta,
 		quotations: { subtotal: 1000, items: [{ amount: 1500 }] },
 	};
@@ -75,7 +84,7 @@ test("la descarga del contrato se niega mientras el monto está viejo", async ()
 });
 
 /** Un trabajo con enlace de firma por $1,000 y la venta abierta. */
-function useSigningLink({ total, saleError = null }) {
+function useSigningLink({ total, status = "open", saleError = null }) {
 	const venta = { agreed_amount: total, confirmed_on: "2026-12-02", completed_at: null };
 	const link = {
 		id: "s1", trabajo_id: "t1", status: "pending",
@@ -87,7 +96,7 @@ function useSigningLink({ total, saleError = null }) {
 		trabajosById: new Map([["t1", { intake_name: "Ana Prueba", venta, document_overrides: [] }]]),
 	};
 	const rows = {
-		trabajos: { venta_completed_at: null },
+		trabajos: { status, venta_completed_at: null },
 		trabajo_sale_stage: venta,
 		quotations: { subtotal: total, items: [{ amount: total }] },
 		contract_signing_requests: link,
@@ -138,3 +147,17 @@ test("crear un enlace reemplaza al que quedó con otro monto, no al vigente", as
 	assert.equal((await create()).status, 409);
 	assert.deepEqual(writes, []);
 });
+
+for (const status of ["lost", "archived"]) {
+	test(`el enlace de un trabajo ${status} no se abre, no se firma ni se vuelve a crear`, async () => {
+		const params = { params: Promise.resolve({ token: "abc" }) };
+		const writes = useSigningLink({ total: 1000, status });
+		assert.equal((await readContract(new Request("https://example.test"), params)).status, 404);
+		const signed = await sign(signRequest(), params);
+		assert.equal(signed.status, 410);
+		assert.match((await signed.json()).error, /ya no está disponible/);
+		const created = await createLink(new Request("https://example.test", { method: "POST" }), { params: Promise.resolve({ id: "t1" }) });
+		assert.equal(created.status, 409);
+		assert.deepEqual(writes, []);
+	});
+}
