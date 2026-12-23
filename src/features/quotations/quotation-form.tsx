@@ -17,6 +17,7 @@ import {
 	type QuotationActionState,
 } from "@/features/quotations/actions";
 import { hasPositiveTotal } from "@/features/quotations/quotation-confirmation";
+import { normalizeQuotationItems } from "@/features/quotations/quotation-items";
 import { QuotationHeader } from "@/features/quotations/quotation-header";
 import { QuotationTabs } from "@/features/quotations/quotation-tabs";
 import { QuotationTable } from "@/features/quotations/quotation-table";
@@ -158,6 +159,8 @@ export function EditQuotationForm({
 	}, [items]);
 
 	function scheduleDraftSave() {
+		// El error era del guardado anterior; este todavía puede funcionar.
+		setDraftError(null);
 		if (saveTimeoutRef.current) {
 			clearTimeout(saveTimeoutRef.current);
 		}
@@ -266,10 +269,20 @@ export function EditQuotationForm({
 			const link = (event.target as Element).closest?.("a[href]");
 			if (!link || link.getAttribute("target") === "_blank") return;
 			if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-			const { supplier_name, project } = formDataRef.current;
+			const { supplier_name, project, status } = formDataRef.current;
+			const currentItems = itemsRef.current;
+			const isAcceptedAtZero =
+				status === "accepted" &&
+				!hasPositiveTotal(
+					currentItems.reduce((sum, item) => sum + item.amount, 0),
+				);
 			const cannotSave =
 				hasChangesRef.current &&
-				(draftError || !supplier_name.trim() || !project.trim());
+				(draftError ||
+					!supplier_name.trim() ||
+					!project.trim() ||
+					isAcceptedAtZero ||
+					normalizeQuotationItems(currentItems).error);
 			if (!conflict && !cannotSave) return;
 			if (!window.confirm("Tus últimos cambios no se han guardado. ¿Salir de todos modos?")) {
 				event.preventDefault();
