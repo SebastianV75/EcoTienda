@@ -47,6 +47,7 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await technician.getByLabel("Nombre de cliente").fill(`${client.first} ${client.paternal} ${surname}`);
 		await technician.getByLabel("Teléfono", { exact: true }).fill(client.phone);
 		await technician.getByRole("button", { name: "Mi ubicación" }).click();
+		await technician.getByLabel("Dirección del domicilio").fill("Calle Corregida 456, interior B");
 		await expect(technician.getByText("Coordenadas: 28.6353,-106.0889")).toBeVisible();
 		await technician.getByLabel("Paquete de interés").fill("Paquete de 4 paneles");
 		await technician.getByRole("button", { name: "De contado" }).click();

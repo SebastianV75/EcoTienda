@@ -1,3 +1,6 @@
+const COMPLETES_ADDRESS =
+	/^\s*($|[,#]|(int|interior|depto|departamento|casa|local|piso|edificio|lote)(?![\p{L}\p{N}]))/iu;
+
 /**
  * Coordenadas que siguen valiendo cuando el técnico escribe la dirección. Un punto del
  * GPS o puesto en el mapa se conserva; el de una sugerencia solo mientras el texto la
@@ -11,6 +14,6 @@ export function coordinatesAfterTyping(
 	if (!suggestedAddress) return coordinates;
 	const completed =
 		address.startsWith(suggestedAddress) &&
-		/^($|[\s,])/.test(address.slice(suggestedAddress.length));
+		COMPLETES_ADDRESS.test(address.slice(suggestedAddress.length));
 	return completed ? coordinates : "";
 }

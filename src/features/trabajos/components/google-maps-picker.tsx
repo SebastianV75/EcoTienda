@@ -45,6 +45,7 @@ type GoogleMapInstance = {
 type GoogleMarkerInstance = {
 	getPosition: () => GoogleLatLng | null;
 	setPosition: (position: GoogleLatLng) => void;
+	setVisible: (visible: boolean) => void;
 	addListener: (
 		eventName: string,
 		handler: () => void,
@@ -238,6 +239,7 @@ export function GoogleMapsPicker({
 			setSuggestion(nextSuggestion);
 			setAddress(nextAddress);
 			setCoordinates(nextCoordinates);
+			if (nextCoordinates) markerRef.current?.setVisible(true);
 			onLocationChangeAction?.({
 				address: nextAddress,
 				coordinates: nextCoordinates,
@@ -255,6 +257,9 @@ export function GoogleMapsPicker({
 						suggestionRef.current,
 					)
 				: "";
+			if (forVisit && coordinatesRef.current && !nextCoordinates) {
+				markerRef.current?.setVisible(false);
+			}
 			notifyLocationChange(
 				nextAddress,
 				nextCoordinates,
@@ -270,6 +275,7 @@ export function GoogleMapsPicker({
 			suggestionRef.current = "";
 			setSuggestion("");
 			setCoordinates(nextCoordinates);
+			markerRef.current?.setVisible(nextCoordinates !== "");
 			onLocationChangeAction?.({
 				address: addressRef.current,
 				coordinates: nextCoordinates,
