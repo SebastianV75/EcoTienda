@@ -5,11 +5,14 @@ import {
 	isSameAmount,
 } from "@/features/quotations/quotation-confirmation";
 import { calculateQuotationTotals } from "@/features/quotations/quotation-items";
+import type { TrabajoStatus } from "@/types/trabajo";
 
 export type ContractAmount =
 	| { status: "ok"; amount: number }
 	/** La cotización cambió y falta confirmar la venta con el monto nuevo. */
 	| { status: "stale"; error: string }
+	/** El trabajo está archivado o su venta no se realizó. */
+	| { status: "inactive"; error: string }
 	/** No se pudo comprobar. */
 	| { status: "unknown"; error: string };
 
@@ -18,14 +21,30 @@ export type ContractAmount =
  * `agreedAmount` es una copia del total de la cotización y puede estar viejo.
  */
 export function getContractAmount({
+	trabajoStatus,
 	isClosed,
 	agreedAmount,
 	quotationTotal,
 }: {
+	trabajoStatus: TrabajoStatus;
 	isClosed: boolean;
 	agreedAmount: number;
 	quotationTotal: number | null;
 }): ContractAmount {
+	if (trabajoStatus === "archived") {
+		return {
+			status: "inactive",
+			error: "El trabajo está archivado. Restáuralo antes de generar el contrato.",
+		};
+	}
+	// Una venta "no realizada" que después se cerró sí se realizó.
+	if (trabajoStatus === "lost" && !isClosed) {
+		return {
+			status: "inactive",
+			error:
+				"La venta está marcada como no realizada. Si se retomó, confírmala antes de generar el contrato.",
+		};
+	}
 	if (isClosed) return { status: "ok", amount: agreedAmount };
 	if (quotationTotal === null) {
 		return {
@@ -42,14 +61,17 @@ export function getContractAmount({
 	return { status: "ok", amount: agreedAmount };
 }
 
-/** Un enlace de firma guarda el monto con el que se creó: si ya no es el vigente, no sirve. */
+/**
+ * Un enlace de firma guarda el monto con el que se creó: si ya no es el vigente, o
+ * el trabajo ya no está activo, no sirve.
+ */
 export function isContractOutdated(
 	snapshotAmount: unknown,
 	current: ContractAmount,
 ) {
 	if (current.status === "unknown") return false;
 	return (
-		current.status === "stale" ||
+		current.status !== "ok" ||
 		!isSameAmount(Number(snapshotAmount), current.amount)
 	);
 }
@@ -61,7 +83,7 @@ export async function loadContractAmount(
 	const [trabajo, sale, quotation] = await Promise.all([
 		supabase
 			.from("trabajos")
-			.select("venta_completed_at")
+			.select("status, venta_completed_at")
 			.eq("id", trabajoId)
 			.maybeSingle(),
 		supabase
@@ -84,6 +106,7 @@ export async function loadContractAmount(
 	}
 
 	return getContractAmount({
+		trabajoStatus: trabajo.data.status,
 		isClosed: Boolean(trabajo.data.venta_completed_at && sale.data.completed_at),
 		agreedAmount: Number(sale.data.agreed_amount),
 		quotationTotal:
