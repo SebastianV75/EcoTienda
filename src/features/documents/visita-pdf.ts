@@ -15,6 +15,7 @@ import type { TrabajoDocumentRecord } from "@/features/trabajos/data";
 import { defaultCompanySettings } from "@/features/settings/defaults";
 import type { CompanySettings } from "@/types/quotation";
 import { BUSINESS_TIME_ZONE } from "@/lib/business-date";
+import { toPrintableLine, wrapText } from "@/lib/pdf-text";
 
 const PAGE_WIDTH = 612;
 const PAGE_HEIGHT = 792;
@@ -215,27 +216,6 @@ function ensureSpace(cursor: PdfCursor, height: number) {
 	}
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) {
-	return text.split("\n").flatMap((paragraph) => {
-		const words = paragraph.split(/\s+/).filter(Boolean);
-		if (words.length === 0) return [""];
-
-		const lines: string[] = [];
-		let line = "";
-		for (const word of words) {
-			const candidate = line ? `${line} ${word}` : word;
-			if (line && font.widthOfTextAtSize(candidate, size) > maxWidth) {
-				lines.push(line);
-				line = word;
-			} else {
-				line = candidate;
-			}
-		}
-		if (line) lines.push(line);
-		return lines;
-	});
-}
-
 function drawText(
 	cursor: PdfCursor,
 	font: PDFFont,
@@ -265,7 +245,7 @@ function drawField(
 	field: PdfField,
 ) {
 	ensureSpace(cursor, 30);
-	cursor.page.drawText(field.label.toUpperCase(), {
+	cursor.page.drawText(toPrintableLine(field.label.toUpperCase(), boldFont), {
 		x: MARGIN,
 		y: cursor.y,
 		size: 7,
@@ -368,7 +348,7 @@ async function drawFieldWithImage(
 	const rowHeight = Math.max(height + 16, textHeight);
 
 	ensureSpace(cursor, rowHeight + 8);
-	cursor.page.drawText(field.label.toUpperCase(), {
+	cursor.page.drawText(toPrintableLine(field.label.toUpperCase(), boldFont), {
 		x: MARGIN,
 		y: cursor.y,
 		size: 7,
@@ -428,7 +408,7 @@ export async function generateVisitaPdf(data: VisitaPdfData) {
 		y: PAGE_HEIGHT - MARGIN,
 	};
 
-	cursor.page.drawText(data.companyName, {
+	cursor.page.drawText(toPrintableLine(data.companyName, boldFont), {
 		x: MARGIN,
 		y: cursor.y,
 		size: 10,

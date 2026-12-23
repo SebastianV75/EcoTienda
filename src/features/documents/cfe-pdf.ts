@@ -11,6 +11,7 @@ import { getCfeTemplateBytes } from "./cfe-template";
 import type { TrabajoDocumentSource } from "@/features/trabajos/data";
 import { defaultCompanySettings } from "@/features/settings/defaults";
 import type { CompanySettings } from "@/types/quotation";
+import { toPrintableLine } from "@/lib/pdf-text";
 import { isValidCfeDate, toCfeCoordinates, type CfeCoordinates } from "./cfe-fields";
 
 export type CfePdfData = {
@@ -178,14 +179,15 @@ function drawFittedText(
 ) {
 	if (!text) return;
 
+	const line = toPrintableLine(text, font);
 	let size = fontSize;
-	while (size > 5 && font.widthOfTextAtSize(text, size) > maxWidth) {
+	while (size > 5 && font.widthOfTextAtSize(line, size) > maxWidth) {
 		size -= 0.25;
 	}
 
-	const textWidth = font.widthOfTextAtSize(text, size);
+	const textWidth = font.widthOfTextAtSize(line, size);
 	const drawX = align === "center" ? x + (maxWidth - textWidth) / 2 : x;
-	page.drawText(text, { x: drawX, y, size, font, color: BLACK });
+	page.drawText(line, { x: drawX, y, size, font, color: BLACK });
 }
 
 function drawValue(
