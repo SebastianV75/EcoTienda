@@ -259,14 +259,18 @@ export function EditQuotationForm({
 		return () => window.removeEventListener("beforeunload", handleBeforeUnload);
 	}, [enqueueSave]);
 
-	// `beforeunload` no cubre los enlaces internos, y con un conflicto el
-	// autoguardado está detenido.
+	// `beforeunload` no cubre los enlaces internos. Al salir se guarda lo
+	// pendiente; aquí solo se avisa si ese guardado no puede funcionar.
 	useEffect(() => {
-		if (!conflict) return;
 		const confirmLeave = (event: MouseEvent) => {
 			const link = (event.target as Element).closest?.("a[href]");
 			if (!link || link.getAttribute("target") === "_blank") return;
 			if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+			const { supplier_name, project } = formDataRef.current;
+			const cannotSave =
+				hasChangesRef.current &&
+				(draftError || !supplier_name.trim() || !project.trim());
+			if (!conflict && !cannotSave) return;
 			if (!window.confirm("Tus últimos cambios no se han guardado. ¿Salir de todos modos?")) {
 				event.preventDefault();
 				event.stopPropagation();
@@ -276,23 +280,22 @@ export function EditQuotationForm({
 		};
 		document.addEventListener("click", confirmLeave, true);
 		return () => document.removeEventListener("click", confirmLeave, true);
-	}, [conflict]);
+	}, [conflict, draftError]);
 
-	// Al volver a esta página, el navegador no debe reabrir los datos previos. Se
-	// hace al salir: si la recarga falla, no se lleva lo que se está escribiendo.
-	useEffect(() => {
-		return () => {
-			if (draftSavedRef.current) router.refresh();
-		};
-	}, [router]);
-
+	// Al salir se guarda lo que esperaba al autoguardado. Después se recarga para
+	// que el navegador no reabra los datos previos; se hace al salir porque, si la
+	// recarga falla, no se lleva lo que se está escribiendo.
 	useEffect(() => {
 		return () => {
 			if (saveTimeoutRef.current) {
 				clearTimeout(saveTimeoutRef.current);
+				saveTimeoutRef.current = null;
 			}
+			void enqueueSave(saveDraft).then(() => {
+				if (draftSavedRef.current) router.refresh();
+			});
 		};
-	}, []);
+	}, [enqueueSave, router]);
 
 	function handleItemChange(index: number, item: QuotationItem) {
 		const updated = [...items];

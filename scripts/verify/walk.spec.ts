@@ -108,6 +108,16 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await capture(office, "10-office-quotation", { fullPage: true });
 		await office.getByRole("button", { name: "Guardar cambios" }).click();
 		await expect(office.getByText("Los cambios se guardaron correctamente.")).toBeVisible();
+		// Leaving by a link before the autosave runs keeps the last change.
+		const terms = office.getByLabel("Términos y condiciones");
+		await terms.fill("Instalación en cinco días.");
+		const saved = office.waitForResponse((response) => response.request().method() === "POST");
+		await office.getByRole("link", { name: "Volver a cotizaciones" }).click();
+		await office.waitForURL(/\/admin\/quotations$/);
+		await saved;
+		await office.goto(`/admin/trabajos/${work}`);
+		await office.getByRole("link", { name: "Editar cotización" }).click();
+		await expect(terms).toHaveValue("Instalación en cinco días.");
 		await office.goto(`/admin/trabajos/${work}`);
 		await office.getByRole("button", { name: "Confirmar cotización y pasar a Venta" }).click();
 		await expect(office.getByLabel("Monto acordado")).toBeVisible();
