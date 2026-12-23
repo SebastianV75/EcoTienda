@@ -39,6 +39,7 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await expect(technician.getByText(surname).filter({ visible: true }).first()).toBeVisible();
 		await capture(technician, "03-technician-home");
 		await technician.goto(`/admin/visits/${work}`);
+		await expect(technician.getByText("Visita inventada para la verificación local.")).toBeVisible();
 		await capture(technician, "04-technician-visit");
 		await technician.getByRole("link", { name: "Abrir formulario Visita Técnica Paneles Solares" }).click();
 		await technician.getByLabel("Fecha de realización").fill(today);

@@ -282,7 +282,7 @@ function TrabajoCard({
 							<h3 className="text-lg font-semibold text-[var(--brand-deep)]">
 								{trabajo.intake_name}
 							</h3>
-							{trabajo.agenda_work_type?.trim() ? (
+							{trabajo.agenda_work_type ? (
 								<p className="mt-1 text-sm font-medium text-[var(--brand-deep)]">
 									{trabajo.agenda_work_type}
 								</p>

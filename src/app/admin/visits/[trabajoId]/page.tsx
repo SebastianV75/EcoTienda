@@ -118,7 +118,7 @@ export default async function WorkVisitHubPage({
 			description={
 				isAwaitingQuotation
 					? "La visita ya está guardada."
-					: "Elige el formulario que corresponde a este trabajo."
+					: "Visita técnica"
 			}
 			email={user.email}
 		>
@@ -141,7 +141,7 @@ export default async function WorkVisitHubPage({
 							<p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">
 								{isAwaitingQuotation
 									? "Los datos de esta visita ya están guardados en este trabajo."
-									: "Revisa qué se pidió y elige abajo el formulario que corresponde."}
+									: "Revisa qué se pidió antes de elegir el formulario."}
 							</p>
 							<div className="mt-4 rounded-card border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3">
 								<p className="text-xs font-semibold uppercase tracking-eyebrow text-[var(--brand-strong)]">
