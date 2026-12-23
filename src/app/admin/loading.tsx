@@ -6,8 +6,8 @@ export default function AdminLoading() {
 		<AppShell
 			role="admin"
 			navigationLoading
-			title="Tablero operativo"
-			description="Cargando el resumen de la operación…"
+			title="EcoTienda"
+			description="Cargando…"
 		>
 			<div className="space-y-4">
 				<section className="rounded-panel border border-[var(--border-soft)] bg-white p-4 shadow-panel sm:p-5">
