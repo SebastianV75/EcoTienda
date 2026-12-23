@@ -25,7 +25,8 @@ $$;
 
 -- The total the app shows: the sum of the items or, without items, the subtotal.
 -- It locks the quotation and then its items, in the same order as save_quotation_draft,
--- so that a change to either waits until the close has finished.
+-- so that a change to either waits until the close has finished. The items go in physical
+-- order, like a plain delete takes them, to avoid deadlocks with one.
 create or replace function app_private.require_positive_sale_quotation(p_trabajo_id uuid)
 returns void
 language plpgsql
@@ -45,7 +46,7 @@ begin
   perform 1
   from public.quotation_items i
   where i.quotation_id = v_quotation_id
-  order by i.id
+  order by i.ctid
   for update;
 
   select coalesce(sum(i.amount), v_subtotal) into v_total
