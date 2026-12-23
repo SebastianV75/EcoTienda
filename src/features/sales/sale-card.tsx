@@ -65,8 +65,10 @@ export function SaleCard({ sale }: SaleCardProps) {
 	// se marcó como no realizada, se muestra como quedó, hasta que la página traiga
 	// datos nuevos.
 	const [answeredSale, setAnsweredSale] = useState(sale);
-	const { closedSale, isMarkedLost }: Partial<SaleActionState> =
-		answeredSale === sale ? state : {};
+	const isStaleAnswer =
+		answeredSale !== sale && Boolean(state.closedSale || state.isMarkedLost);
+	const { closedSale, isMarkedLost, error }: Partial<SaleActionState> =
+		isStaleAnswer ? {} : state;
 	const completed = sale.completed || closedSale !== undefined;
 	const isOpen = !completed && !isMarkedLost;
 	const confirmedOn = closedSale?.confirmedOn ?? sale.confirmed_on;
@@ -393,9 +395,9 @@ export function SaleCard({ sale }: SaleCardProps) {
 						cotización.
 					</p>
 				)}
-				{state.error && (
+				{error && (
 					<StatusFeedback variant="warning">
-						{state.error}
+						{error}
 						{(closedSale || isMarkedLost) && (
 							<>
 								{" "}
