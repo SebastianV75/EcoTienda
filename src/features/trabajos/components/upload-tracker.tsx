@@ -10,7 +10,11 @@ import {
 	useState,
 } from "react";
 
-type FailedUpload = { retry: () => void; show: () => void };
+type FailedUpload = {
+	canRetry: boolean;
+	retry: () => void;
+	field: () => HTMLElement | null;
+};
 /** `null` mientras se sube; con acciones si no se pudo subir. */
 type TrackedUpload = FailedUpload | null;
 type RegisterUpload = (upload: TrackedUpload) => () => void;
@@ -50,6 +54,7 @@ export function useReportUpload(
 	actions: FailedUpload,
 ) {
 	const registerUpload = useContext(UploadTrackerContext);
+	const { canRetry } = actions;
 	const actionsRef = useRef(actions);
 	useEffect(() => {
 		actionsRef.current = actions;
@@ -61,9 +66,10 @@ export function useReportUpload(
 			status === "uploading"
 				? null
 				: {
+						canRetry,
 						retry: () => actionsRef.current.retry(),
-						show: () => actionsRef.current.show(),
+						field: () => actionsRef.current.field(),
 					},
 		);
-	}, [status, registerUpload]);
+	}, [status, canRetry, registerUpload]);
 }

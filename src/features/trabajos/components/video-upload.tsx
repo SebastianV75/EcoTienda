@@ -57,7 +57,7 @@ export function VideoUpload({
 						Cambiar video
 					</button>
 				</div>
-			) : upload.uploading || upload.failed ? null : (
+			) : upload.uploading || upload.failure ? null : (
 				<div className="grid grid-cols-2 gap-2">
 					<button
 						type="button"
@@ -81,7 +81,16 @@ export function VideoUpload({
 			<UploadStatus
 				upload={upload}
 				uploadingText="Subiendo video…"
-				failedText="El video no se subió. Lo conservamos aquí: revisa tu señal y reintenta."
+				failedText={{
+					signal:
+						"El video no se subió. Lo conservamos aquí: revisa tu señal y reintenta.",
+					cancelled: "Cancelaste la subida. El video sigue aquí.",
+					"too-large":
+						"El video es demasiado grande para subirlo. Graba uno más corto.",
+					denied:
+						"No tienes permiso para subir videos a esta visita. Avisa a la oficina.",
+					lost: "Este video no alcanzó a subirse antes de cerrar la página. Grábalo o elígelo de nuevo.",
+				}}
 			/>
 
 			<input
@@ -102,6 +111,7 @@ export function VideoUpload({
 				disabled={upload.uploading}
 			/>
 			<input type="hidden" name={name} value={upload.url} />
+			<input type="hidden" {...upload.missingField} />
 		</div>
 	);
 }

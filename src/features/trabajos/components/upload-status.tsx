@@ -3,10 +3,10 @@ import type { useVisitUpload } from "./use-visit-upload";
 type UploadStatusProps = {
 	upload: Pick<
 		ReturnType<typeof useVisitUpload>,
-		"uploading" | "failed" | "error" | "cancel" | "retry" | "remove"
+		"uploading" | "failure" | "canRetry" | "error" | "cancel" | "retry" | "remove"
 	>;
 	uploadingText: string;
-	failedText: string;
+	failedText: Record<NonNullable<ReturnType<typeof useVisitUpload>["failure"]>, string>;
 };
 
 /** Avance de la subida de un campo, y qué hacer si no se pudo. */
@@ -32,25 +32,27 @@ export function UploadStatus({
 				</div>
 			) : null}
 
-			{upload.failed ? (
+			{upload.failure ? (
 				<div className="space-y-3 rounded-[18px] border border-rose-200 bg-rose-50 p-3">
 					<p role="alert" className="text-sm text-rose-700">
-						{failedText}
+						{failedText[upload.failure]}
 					</p>
 					<div className="flex flex-wrap gap-3">
-						<button
-							type="button"
-							onClick={upload.retry}
-							className="ui-primary-action"
-						>
-							Reintentar
-						</button>
+						{upload.canRetry ? (
+							<button
+								type="button"
+								onClick={upload.retry}
+								className="ui-primary-action"
+							>
+								Reintentar
+							</button>
+						) : null}
 						<button
 							type="button"
 							onClick={upload.remove}
 							className="ui-secondary-action"
 						>
-							Quitar
+							{upload.canRetry ? "Quitar" : "Elegir otro archivo"}
 						</button>
 					</div>
 				</div>

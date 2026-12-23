@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import type { FormUploads } from "./upload-tracker";
 
 type VisitSubmitButtonProps = {
@@ -9,30 +11,51 @@ export function VisitSubmitButton({
 	isPending,
 	uploads: { pending, failed },
 }: VisitSubmitButtonProps) {
+	const containerRef = useRef<HTMLDivElement>(null);
 	const isUploading = pending > 0;
 	// Guardar sin una foto que falló la perdería sin que nadie lo note.
 	const hasFailed = !isUploading && failed.length > 0;
+	const retryable = failed.filter((upload) => upload.canRetry);
+
+	function retryAll() {
+		retryable.forEach((upload) => upload.retry());
+		// El botón desaparece: el foco no debe perderse.
+		containerRef.current?.focus({ preventScroll: true });
+	}
+
+	function showFirst() {
+		const [first] = failed
+			.map((upload) => upload.field())
+			.filter((field) => field !== null)
+			.sort((a, b) =>
+				a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+			);
+		first?.scrollIntoView({ block: "center" });
+		first?.focus({ preventScroll: true });
+	}
 
 	return (
-		<div className="space-y-2">
+		<div ref={containerRef} tabIndex={-1} className="space-y-2 outline-none">
 			{hasFailed ? (
 				<div className="space-y-3 rounded-[18px] border border-rose-200 bg-rose-50 p-4">
-					<p role="alert" className="text-sm text-rose-700">
+					<p className="text-sm text-rose-700">
 						{failed.length === 1
-							? "1 archivo no se subió. Reintenta, o quítalo de su campo para guardar sin él."
-							: `${failed.length} archivos no se subieron. Reintenta, o quítalos de su campo para guardar sin ellos.`}
+							? "Falta 1 archivo por subir. Resuélvelo en su campo para poder guardar."
+							: `Faltan ${failed.length} archivos por subir. Resuélvelos en su campo para poder guardar.`}
 					</p>
 					<div className="flex flex-wrap gap-3">
+						{retryable.length > 0 ? (
+							<button
+								type="button"
+								onClick={retryAll}
+								className="ui-primary-action"
+							>
+								Reintentar subida
+							</button>
+						) : null}
 						<button
 							type="button"
-							onClick={() => failed.forEach((upload) => upload.retry())}
-							className="ui-primary-action"
-						>
-							Reintentar subida
-						</button>
-						<button
-							type="button"
-							onClick={() => failed[0].show()}
+							onClick={showFirst}
 							className="ui-secondary-action"
 						>
 							Ir al archivo

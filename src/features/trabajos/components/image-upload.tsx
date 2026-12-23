@@ -35,17 +35,21 @@ async function compressImage(file: File): Promise<Blob> {
 					height = maxSize;
 				}
 			}
-			canvas.width = width;
-			canvas.height = height;
-			ctx.drawImage(img, 0, 0, width, height);
-			canvas.toBlob(
-				(blob) =>
-					blob
-						? resolve(blob)
-						: reject(new Error("No se pudo comprimir la imagen.")),
-				"image/jpeg",
-				0.85,
-			);
+			try {
+				canvas.width = width;
+				canvas.height = height;
+				ctx.drawImage(img, 0, 0, width, height);
+				canvas.toBlob(
+					(blob) =>
+						blob
+							? resolve(blob)
+							: reject(new Error("No se pudo comprimir la imagen.")),
+					"image/jpeg",
+					0.85,
+				);
+			} catch (error) {
+				reject(error);
+			}
 		};
 		img.onerror = () => {
 			URL.revokeObjectURL(objectUrl);
@@ -102,7 +106,7 @@ export function ImageUpload({
 						Cambiar imagen
 					</button>
 				</div>
-			) : upload.uploading || upload.failed ? null : (
+			) : upload.uploading || upload.failure ? null : (
 				<div className="grid grid-cols-2 gap-2">
 					<button
 						type="button"
@@ -126,7 +130,15 @@ export function ImageUpload({
 			<UploadStatus
 				upload={upload}
 				uploadingText="Subiendo imagen…"
-				failedText="La foto no se subió. La conservamos aquí: revisa tu señal y reintenta."
+				failedText={{
+					signal:
+						"La foto no se subió. La conservamos aquí: revisa tu señal y reintenta.",
+					cancelled: "Cancelaste la subida. La foto sigue aquí.",
+					"too-large": "La foto es demasiado grande para subirla.",
+					denied:
+						"No tienes permiso para subir fotos a esta visita. Avisa a la oficina.",
+					lost: "Esta foto no alcanzó a subirse antes de cerrar la página. Tómala o elígela de nuevo.",
+				}}
 			/>
 
 			<input
@@ -147,6 +159,7 @@ export function ImageUpload({
 				disabled={upload.uploading}
 			/>
 			<input type="hidden" name={name} value={upload.url} />
+			<input type="hidden" {...upload.missingField} />
 		</div>
 	);
 }

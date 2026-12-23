@@ -1,6 +1,7 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 
-export function createSupabaseBrowserClient() {
+function readConfig() {
 	const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 	const publishableKey =
 		process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
@@ -10,5 +11,21 @@ export function createSupabaseBrowserClient() {
 		throw new Error("Missing Supabase environment variables");
 	}
 
+	return { url, publishableKey };
+}
+
+export function createSupabaseBrowserClient() {
+	const { url, publishableKey } = readConfig();
 	return createBrowserClient(url, publishableKey);
+}
+
+/** Actúa como la persona conectada, y `signal` detiene de verdad sus peticiones. */
+export async function createSupabaseUploadClient(signal: AbortSignal) {
+	const { url, publishableKey } = readConfig();
+	const { data } = await createSupabaseBrowserClient().auth.getSession();
+	const token = data.session?.access_token ?? null;
+	return createClient(url, publishableKey, {
+		accessToken: async () => token,
+		global: { fetch: (input, init) => fetch(input, { ...init, signal }) },
+	});
 }
