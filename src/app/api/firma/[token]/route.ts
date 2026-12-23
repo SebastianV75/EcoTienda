@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { generateContractPdf, getContractFilename, type ContractPdfData } from "@/features/documents/contract-pdf";
+import { isContractOutdated, loadContractAmount } from "@/features/documents/contract-amount";
 import { hashSigningToken, SIGNING_BUCKET, validateSignatureDataUrl, validateSignerName } from "@/features/documents/contract-signing";
 
 export const runtime = "nodejs";
@@ -20,6 +21,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   if (!body?.consent) return NextResponse.json({ error: "Debes aceptar el contrato." }, { status: 400 });
   const snapshot = data.contract_snapshot as Snapshot; let signature: Buffer; let signerName: string;
   try { signature = validateSignatureDataUrl(body.signature); signerName = validateSignerName(body.signerName, snapshot.clientName); } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Datos inválidos." }, { status: 400 }); }
+  const current = await loadContractAmount(admin, data.trabajo_id);
+  if (current.status === "unknown") return NextResponse.json({ error: "No se pudo comprobar el contrato. Intenta de nuevo." }, { status: 503 });
+  if (isContractOutdated(snapshot.agreedAmount, current)) return NextResponse.json({ error: "El monto de este contrato cambió. Pide un enlace nuevo a la persona de EcoTienda que te lo envió." }, { status: 410 });
   const signedAt = new Date().toISOString();
   const pdf = await generateContractPdf({ ...snapshot, signaturePng: signature, signedAt });
   const path = `${data.trabajo_id}/${data.id}.pdf`;
@@ -41,6 +45,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     bytes = new Uint8Array(await file.data.arrayBuffer());
     disposition = "attachment";
   } else {
+    if (isContractOutdated(snapshot.agreedAmount, await loadContractAmount(admin, data.trabajo_id))) return NextResponse.json({ error: "El enlace no es válido o expiró." }, { status: 404 });
     bytes = await generateContractPdf(snapshot);
   }
   return new NextResponse(bytes as BodyInit, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${disposition}; filename="${getContractFilename(snapshot.clientName)}"`, "Cache-Control": "private, no-store" } });

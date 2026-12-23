@@ -33,6 +33,7 @@ import { VisitaAttributeImage } from "@/features/trabajos/components/visita-attr
 import { VentaForm } from "@/features/trabajos/venta-form";
 import { ConfirmQuotationButton } from "@/features/trabajos/components/confirm-quotation-button";
 import { DocumentInfoForm } from "@/features/trabajos/document-info-form";
+import { getContractAmount } from "@/features/documents/contract-amount";
 import { ContractSigningControls } from "@/features/documents/contract-signing-controls";
 
 import { DropdownSelect } from "@/features/trabajos/components/dropdown-select";
@@ -199,6 +200,15 @@ export default async function TrabajoDetailPage({
 		),
 	);
 	const cfePreviewSubject = buildTrabajoPreviewSubject(trabajo, "cfe");
+	const contractAmount = trabajo.venta
+		? getContractAmount({
+				isClosed: Boolean(
+					trabajo.venta_completed_at && trabajo.venta.completed_at,
+				),
+				agreedAmount: Number(trabajo.venta.agreed_amount),
+				quotationTotal: linkedQuotation?.total ?? null,
+			})
+		: null;
 	const cfeReadiness = trabajo.venta
 		? effectiveDocumentReadiness.cfe
 		: { ready: false, missing: ["venta confirmada"] };
@@ -744,13 +754,19 @@ export default async function TrabajoDetailPage({
 									</div>
 								</div>
 								<div className="flex flex-wrap gap-2">
-									<a
-										href={`/api/trabajos/${trabajo.id}/contrato`}
-										className="ui-primary-action w-full justify-center sm:w-auto"
-										download
-									>
-										Descargar contrato
-									</a>
+									{contractAmount?.status === "stale" ? (
+										<p className="w-full text-sm text-amber-800">
+											{contractAmount.error}
+										</p>
+									) : (
+										<a
+											href={`/api/trabajos/${trabajo.id}/contrato`}
+											className="ui-primary-action w-full justify-center sm:w-auto"
+											download
+										>
+											Descargar contrato
+										</a>
+									)}
 									<ContractSigningControls trabajoId={trabajo.id} />
 								</div>
 								{/* Confirmar desde el listado de cotizaciones crea la venta sin completar la etapa. */}
