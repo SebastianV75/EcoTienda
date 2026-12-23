@@ -491,7 +491,8 @@ function normalizeTrabajoListRow(row: TrabajoListRow): TrabajoListItem {
 		intake_name: row.intake_name,
 		intake_address_text: row.intake_address_text,
 		created_at: row.created_at,
-		agenda_work_type: row.work_type ?? agenda?.work_type ?? null,
+		agenda_work_type:
+			row.work_type?.trim() || agenda?.work_type?.trim() || null,
 		assigned_worker_name:
 			agendaWorker?.full_name ?? agenda?.assignee_name?.trim() ?? null,
 		appointment_at: agenda?.appointment_at ?? null,

@@ -7,10 +7,12 @@ import { getAgendaItemById } from "@/features/agenda/data";
 import { VisitWorkerAssignmentForm } from "@/features/trabajos/components/visit-worker-assignment-form";
 import { loadAuthorizedVisitWork } from "@/features/trabajos/visit-access";
 import { VisitContactDetails } from "@/features/trabajos/components/visit-contact-details";
+import { VisitRequestDetails } from "@/features/trabajos/components/visit-request-details";
 import { VisitQuotationNotice } from "@/features/trabajos/components/visit-quotation-notice";
 import { needsVisitQuotation } from "@/features/trabajos/rules";
 import { getVisitQuotationStatus } from "@/features/trabajos/visit-quotation-status";
 import { getVisitContact } from "@/features/trabajos/visit-contact";
+import { getVisitRequest } from "@/features/trabajos/visit-request";
 import { getActiveWorkers } from "@/features/workers/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -53,7 +55,7 @@ export default async function WorkVisitHubPage({
 			workers = await getActiveWorkers();
 		} catch {
 			workersNotice =
-				"No se pudieron cargar los trabajadores activos. Podés seguir con la visita y volver a asignar después.";
+				"No se pudieron cargar los trabajadores activos. Puedes seguir con la visita y asignarla después.";
 		}
 	}
 
@@ -68,14 +70,14 @@ export default async function WorkVisitHubPage({
 			<AppShell
 				role={shellRole}
 				title={legacyItem.titulo}
-				description="Este registro todavía vive en la Agenda clásica. Abrilo desde ahí para seguir el flujo de trabajo."
+				description="Esta visita se registró en la versión anterior de la agenda."
 				email={user.email}
 			>
 				<div className="space-y-4">
 					<section className="rounded-[26px] border border-[var(--border-soft)] bg-white p-6 shadow-sm">
 						<p className="text-sm leading-7 text-[var(--muted)]">
-							Este elemento todavía no tiene un shell de Trabajo. Revisalo en
-							Agenda y abrí el flujo desde ahí.
+							Todavía no tiene un trabajo creado. Ábrela en Agenda para
+							continuar.
 						</p>
 						<div className="mt-4 flex flex-wrap gap-3">
 							<Link
@@ -116,7 +118,7 @@ export default async function WorkVisitHubPage({
 			description={
 				isAwaitingQuotation
 					? "La visita ya está guardada."
-					: "Elegí el formulario que corresponde para este trabajo."
+					: "Visita técnica"
 			}
 			email={user.email}
 		>
@@ -139,7 +141,7 @@ export default async function WorkVisitHubPage({
 							<p className="mt-3 max-w-3xl text-sm leading-6 text-[var(--muted)]">
 								{isAwaitingQuotation
 									? "Los datos de esta visita ya están guardados en este trabajo."
-									: "Abrí el formulario que corresponde y cargá esta visita sobre este trabajo."}
+									: "Revisa qué se pidió antes de elegir el formulario."}
 							</p>
 							<div className="mt-4 rounded-card border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3">
 								<p className="text-xs font-semibold uppercase tracking-eyebrow text-[var(--brand-strong)]">
@@ -170,7 +172,8 @@ export default async function WorkVisitHubPage({
 						)}
 					</div>
 
-					<div className="mt-4">
+					<div className="mt-4 space-y-4">
+						<VisitRequestDetails request={getVisitRequest(work)} />
 						<VisitContactDetails contact={contact} />
 					</div>
 
@@ -192,9 +195,8 @@ export default async function WorkVisitHubPage({
 									</p>
 								) : workers.length === 0 ? (
 <p className="rounded-soft border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-											Todavía no hay trabajadores activos para asignar. Creá uno
-
-										en Trabajadores y volvé a esta visita.
+											Todavía no hay trabajadores activos para asignar. Crea uno
+											en Trabajadores y vuelve a esta visita.
 									</p>
 								) : null}
 
@@ -204,15 +206,13 @@ export default async function WorkVisitHubPage({
 									defaultWorkerId={work.agenda?.assignee_worker_id ?? ""}
 								/>
 							</>
-						) : (
-							<div className="rounded-card border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-3 text-sm leading-6 text-[var(--muted)]">
-								Abrí el formulario que corresponda y guardá la visita sobre este
-								mismo trabajo.
-							</div>
-						)}
+						) : null}
 
 						{isAwaitingQuotation ? null : (
 						<div className="space-y-3">
+							<h2 className="text-lg font-semibold text-[var(--brand-deep)]">
+								Elige el formulario
+							</h2>
 							{formRoutes.map((route) => (
 								<Link
 									key={route.slug}
