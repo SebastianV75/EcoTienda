@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 import { PDFDocument, PDFName } from "pdf-lib";
@@ -143,6 +144,53 @@ for (const [kind, damaged] of [["PNG", DAMAGED_PNG], ["JPG", DAMAGED_JPG], ["PNG
 		assert.equal(countImages(pdf), countImages(onlyValid));
 	});
 }
+
+// pdf-lib entra en un ciclo sin fin con estos archivos, no lanza un error: se prueba
+// en otro proceso, que se puede detener.
+test("un PNG de tamaño normal cortado o alterado no cuelga el reporte", () => {
+	const script = `
+		import { randomFillSync } from "node:crypto";
+		import { crc32, deflateSync } from "node:zlib";
+		import { generateVisitaPdf, buildVisitaPdfData } from "./src/features/documents/visita-pdf.ts";
+		const chunk = (type, data) => {
+			const body = Buffer.concat([Buffer.from(type), data]);
+			const ends = Buffer.alloc(8);
+			ends.writeUInt32BE(data.length, 0);
+			ends.writeUInt32BE(crc32(body), 4);
+			return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]);
+		};
+		const header = Buffer.from([0, 0, 2, 88, 0, 0, 0, 200, 8, 6, 0, 0, 0]);
+		const pixels = randomFillSync(Buffer.alloc(200 * 2401));
+		for (let row = 0; row < 200; row++) pixels[row * 2401] = 0;
+		const png = Buffer.concat([
+			Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+			chunk("IHDR", header),
+			chunk("tEXt", Buffer.from("Comment\\0prueba")),
+			chunk("IDAT", deflateSync(pixels)),
+			chunk("IEND", Buffer.alloc(0)),
+		]);
+		const altered = (at) => { const copy = Buffer.from(png); copy[at] ^= 255; return copy; };
+		const size = async (bytes) => {
+			const image = "data:image/png;base64," + bytes.toString("base64");
+			const visita = { signature_asset_id: image, utility_bill_asset_id: image, roof_attributes: { roof_image: image } };
+			return (await generateVisitaPdf(buildVisitaPdfData({ id: "x", work_type: "p", intake_name: "a", visita }))).length;
+		};
+		const whole = await size(png);
+		const damaged = [];
+		for (const part of [0.01, 0.25, 0.5, 0.75, 0.99]) damaged.push(await size(png.subarray(0, png.length * part)));
+		// Ancho, alto, largo y contenido de los bloques.
+		for (const at of [16, 20, 33, 45, 200]) damaged.push(await size(altered(at)));
+		damaged.push(await size(png.subarray(0, 45)));
+		if (!(Math.max(...damaged) < whole / 2)) throw new Error(JSON.stringify({ whole, damaged }));
+	`;
+	const { status, signal, stderr } = spawnSync(
+		process.execPath,
+		["--import", "./tests/register-path-aliases.mjs", "--input-type=module", "-e", script],
+		{ cwd: new URL("../", import.meta.url), timeout: 20_000, encoding: "utf8" },
+	);
+	assert.equal(signal, null, "el reporte se quedó colgado");
+	assert.equal(status, 0, stderr);
+});
 
 test("devuelve null cuando la visita no existe", () => {
 	assert.equal(
