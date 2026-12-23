@@ -41,7 +41,7 @@ type EditQuotationFormProps = {
 		status: string | null;
 		order_deadline: string | null;
 		expected_delivery: string | null;
-		/** Total guardado. Puede no coincidir con los productos en registros viejos. */
+		/** Suma de los productos o, si no hay ninguno, el subtotal guardado. */
 		total?: number;
 		items: QuotationItem[];
 	};
