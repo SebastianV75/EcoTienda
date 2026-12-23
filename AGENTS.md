@@ -21,7 +21,8 @@ The main flow is agenda → visita → cotización → venta → descargables. `
 
 - `pnpm lint`, `pnpm typecheck`, `pnpm build`. None of them needs a `.env` file.
 - `pnpm test`: all the tests. One file: `node --import ./tests/register-path-aliases.mjs --test tests/<name>.test.mjs`.
-- `scripts/verify.sh check` (lint and build) and `scripts/verify.sh test`: the same, for a report.
+- `scripts/verify.sh test`: the tests with a temporary PostgreSQL, so none is skipped.
+- `scripts/verify.sh up`, `walk` and `down`: the real app with a local Supabase and invented people, walked in a browser as technician and office. Before a PR that touches a screen, a flow, a permission or SQL, follow [the verify-ecotienda skill](.claude/skills/verify-ecotienda/SKILL.md).
 
 CI runs lint, types, tests and build on every PR to `dev` and `main`, with a PostgreSQL service so that no test is skipped.
 
@@ -35,7 +36,7 @@ CI runs lint, types, tests and build on every PR to `dev` and `main`, with a Pos
 
 ## Database and migrations
 
-- `docs/sql/create-*.sql` is the base schema and `supabase/migrations/` what came after. To build an empty database, start from the order in the `before()` of `tests/technician-permissions.db.test.mjs` and add the migrations after it: the files do not run in alphabetical order, `20260812011000` only works on a database with the old column, and `company_settings` and `suppliers` come from `docs/quotations-schema.sql` (the rest of that file is outdated).
+- `docs/sql/create-*.sql` is the base schema and `supabase/migrations/` what came after. To build an empty database, use `node scripts/verify/schema.mjs`, which prints the SQL in the order that works: the files do not run in alphabetical order. A file of `docs/sql/` that a new database needs is added there.
 - Migrations are applied by hand to production, never by a deploy or a merge. Do not edit an existing one: add `supabase/migrations/<YYYYMMDDHHMMSS>_<name>.sql` with a new version.
 - A migration that changes permissions or rules comes with its `docs/sql/rollback-<name>.sql` and a `*.db.test.mjs`. The PR says in which order to apply it and whether the code of `main` keeps working with it.
 - New tables need RLS. Policies use `(select app_private.current_worker_role())`, never the JWT claim alone.

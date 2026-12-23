@@ -1,0 +1,31 @@
+# Flows
+
+Who does what, where, and what must be seen. ✓ means that `walk` goes through it.
+
+## Main flow
+
+| Stage | Who | Where | What must be seen |
+| --- | --- | --- | --- |
+| Agenda ✓ | office | `/agenda/new` → `/agenda/<id>` | "Crear trabajo en Agenda" opens the detail with the client and the technician |
+| Visita ✓ | technician, phone | `/technician` → `/admin/visits/<id>` → `visita-paneles` | The visit is under "Visitas de hoy". The photo uploads, the client signs, and "Guardar" returns to the visit |
+| Cotización ✓ | office | `/admin/trabajos/<id>` → `/admin/quotations/<id>/edit` | Saving the visit created the quotation, at $0. It cannot be confirmed until it has a price |
+| Venta ✓ | office | `/admin/trabajos/<id>` | "Confirmar cotización y pasar a Venta" opens the sale, with the total of the quotation under "Monto acordado", which is typed. "Confirmar venta" closes it |
+| Descargables ✓ | office | `/admin/trabajos/<id>` | The PDFs of the quotation and the contract download |
+| Firma ✓ | the client, phone, no session | `/firma/<token>` | "Generar enlace de firma" creates the link. After signing, "Contrato firmado", and the office can download it |
+
+The client signs twice: in the visit, and later the contract.
+
+## Around it
+
+| Flow | Where | Good to know |
+| --- | --- | --- |
+| Other visit forms | `/admin/visits/<id>/` `paneles-solares`, `visita-ampliar`, `visita-minisplit`, `cambio-220` | Same parts as `visita-paneles`: photos, signature, draft kept on the phone |
+| Archive and restore | `/admin/trabajos/archivados` | |
+| Documents for CFE | `/admin/documents/` `carta-poder`, `diagrama-unifilar`, `ubicacion-cliente` | They need the RFC and RPU of the job |
+| Workers | `/admin/workers` | Only admin. Invitations need email, which is not here |
+| Company data and diagrams | `/admin/settings/` | Only admin |
+
+## Permissions
+
+- ✓ A technician does not open the quotations nor the visit of another technician: both end in `/unauthorized`.
+- Where each role lands after signing in: admin `/admin`, office `/agenda`, technician `/technician`.

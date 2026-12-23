@@ -80,7 +80,7 @@ docker run -d --rm -e POSTGRES_PASSWORD=x -p 127.0.0.1:54997:5432 postgres:16-al
 TEST_DATABASE_URL=postgresql://postgres:x@127.0.0.1:54997/postgres pnpm test
 ```
 
-To verify a change, run `scripts/verify.sh doctor`, `scripts/verify.sh check` (lint and build) and `scripts/verify.sh test`. `scripts/verify.sh --help` lists every command.
+To check a change in the real app, `scripts/verify.sh up` starts it with a local Supabase and invented people, `scripts/verify.sh walk` goes through the main flow in a browser and `scripts/verify.sh down` stops it. It needs Docker or Podman. The steps are in [the verify-ecotienda skill](.claude/skills/verify-ecotienda/SKILL.md).
 
 ## Documentation
 
