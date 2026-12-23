@@ -13,6 +13,8 @@ export type SaleActionState = {
 	quotationTotal?: number;
 	/** La venta ya estaba cerrada: con qué quedó, para mostrarla en la tarjeta. */
 	closedSale?: { amount: number; confirmedOn: string | null };
+	/** Está marcada como no realizada y la persona no lo tenía a la vista. */
+	isMarkedLost?: boolean;
 };
 
 export async function confirmSaleAction(

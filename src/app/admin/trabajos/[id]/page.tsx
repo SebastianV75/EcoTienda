@@ -709,6 +709,7 @@ export default async function TrabajoDetailPage({
 									trabajoId={trabajo.id}
 									quotationId={linkedQuotation?.id ?? ""}
 									quotationTotal={linkedQuotation?.total}
+									isMarkedLost={trabajo.status === "lost"}
 								/>
 							) : (
 								<div className="space-y-4">
@@ -787,6 +788,7 @@ export default async function TrabajoDetailPage({
 											notes: trabajo.venta.notes,
 										}}
 										isAmountCopied
+										isMarkedLost={trabajo.status === "lost"}
 									/>
 								) : null}
 							</div>
