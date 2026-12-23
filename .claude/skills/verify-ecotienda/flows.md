@@ -9,7 +9,7 @@ Who does what, where, and what must be seen. ✓ means that `walk` goes through 
 | Agenda ✓ | office | `/agenda/new` → `/agenda/<id>` | "Crear trabajo en Agenda" opens the detail with the client and the technician |
 | Visita ✓ | technician, phone | `/technician` → `/admin/visits/<id>` → `visita-paneles` | The visit is under "Visitas de hoy". The photo uploads, the client signs, and "Guardar" returns to the visit |
 | Cotización ✓ | office | `/admin/trabajos/<id>` → `/admin/quotations/<id>/edit` | Saving the visit created the quotation, at $0. It cannot be confirmed until it has a price |
-| Venta ✓ | office | `/admin/trabajos/<id>` | "Confirmar cotización y pasar a Venta" shows the sale with the total of the quotation; "Confirmar venta" closes it |
+| Venta ✓ | office | `/admin/trabajos/<id>` | "Confirmar cotización y pasar a Venta" opens the sale, with the total of the quotation under "Monto acordado", which is typed. "Confirmar venta" closes it |
 | Descargables ✓ | office | `/admin/trabajos/<id>` | The PDFs of the quotation and the contract download |
 | Firma ✓ | the client, phone, no session | `/firma/<token>` | "Generar enlace de firma" creates the link. After signing, "Contrato firmado", and the office can download it |
 

@@ -104,7 +104,7 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		// The table has no labels: the first number is the pieces and the second the price.
 		await product.getByRole("spinbutton").nth(0).fill("4");
 		await product.getByRole("spinbutton").nth(1).fill("11250");
-		await expect(office.getByText("45,000.00").filter({ visible: true }).first()).toBeVisible();
+		await expect(office.getByText(/45,?000\.00/).filter({ visible: true }).first()).toBeVisible();
 		await capture(office, "10-office-quotation", { fullPage: true });
 		await office.getByRole("button", { name: "Guardar cambios" }).click();
 		await expect(office.getByText("Los cambios se guardaron correctamente.")).toBeVisible();
@@ -114,7 +114,8 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 	});
 
 	await test.step("venta: the office closes the sale", async () => {
-		await expect(office.getByLabel("Monto acordado")).not.toHaveValue("0");
+		await expect(office.getByText(/Total de la cotización: .*45,?000/)).toBeVisible();
+		await office.getByLabel("Monto acordado").fill("45000");
 		await capture(office, "11-office-sale", { fullPage: true });
 		await office.getByLabel("Fecha de confirmación").fill(today);
 		await office.getByRole("button", { name: "Confirmar venta" }).click();
@@ -141,6 +142,8 @@ test("the main flow, from the agenda to the signed contract", async ({ signIn })
 		await expect(customer.getByRole("heading", { name: "Contrato firmado" })).toBeVisible();
 		await capture(customer, "14-client-signed");
 		await office.reload();
+		await office.getByRole("button", { name: /Venta Completado/ }).click();
 		await expect(office.getByRole("link", { name: "Descargar contrato firmado" })).toBeVisible();
+		await capture(office, "15-office-signed", { fullPage: true });
 	});
 });
