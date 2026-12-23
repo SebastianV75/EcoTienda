@@ -126,7 +126,8 @@ export function useVisitUpload({
 
 	const canRetry =
 		status.is === "failed" &&
-		(status.reason === "signal" || status.reason === "cancelled");
+		status.reason !== "too-large" &&
+		status.reason !== "lost";
 
 	function retry() {
 		if (!preparedRef.current || !canRetry) return;

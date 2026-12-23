@@ -52,7 +52,7 @@ export function UploadStatus({
 							onClick={upload.remove}
 							className="ui-secondary-action"
 						>
-							{upload.canRetry ? "Quitar" : "Elegir otro archivo"}
+							Quitar
 						</button>
 					</div>
 				</div>

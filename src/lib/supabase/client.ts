@@ -23,7 +23,9 @@ export function createSupabaseBrowserClient() {
 export async function createSupabaseUploadClient(signal: AbortSignal) {
 	const { url, publishableKey } = readConfig();
 	const { data } = await createSupabaseBrowserClient().auth.getSession();
-	const token = data.session?.access_token ?? null;
+	const token = data.session?.access_token;
+	// Sin sesión se subiría como desconocido y Storage diría que no hay permiso.
+	if (!token) throw new Error("No se pudo renovar la sesión.");
 	return createClient(url, publishableKey, {
 		accessToken: async () => token,
 		global: { fetch: (input, init) => fetch(input, { ...init, signal }) },

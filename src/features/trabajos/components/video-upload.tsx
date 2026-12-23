@@ -30,7 +30,7 @@ export function VideoUpload({
 		fieldRef,
 		prepare: async (file) => ({
 			body: file,
-			extension: file.name.split(".").pop() || "mp4",
+			extension: /\.([a-z0-9]{2,5})$/i.exec(file.name)?.[1] ?? "mp4",
 		}),
 		unreadableMessage: "No se pudo leer ese video. Elige otro.",
 	});
@@ -86,10 +86,12 @@ export function VideoUpload({
 						"El video no se subió. Lo conservamos aquí: revisa tu señal y reintenta.",
 					cancelled: "Cancelaste la subida. El video sigue aquí.",
 					"too-large":
-						"El video es demasiado grande para subirlo. Graba uno más corto.",
+						"El video es demasiado grande para subirlo. Quítalo para grabar uno más corto o guardar sin él.",
 					denied:
 						"No tienes permiso para subir videos a esta visita. Avisa a la oficina.",
-					lost: "Este video no alcanzó a subirse antes de cerrar la página. Grábalo o elígelo de nuevo.",
+					rejected:
+						"El servidor no aceptó el video. Reintenta, o quítalo para elegir otro.",
+					lost: "Este video no alcanzó a subirse antes de cerrar la página. Quita el aviso para grabarlo de nuevo o guardar sin él.",
 				}}
 			/>
 

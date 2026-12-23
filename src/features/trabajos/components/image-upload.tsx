@@ -134,10 +134,13 @@ export function ImageUpload({
 					signal:
 						"La foto no se subió. La conservamos aquí: revisa tu señal y reintenta.",
 					cancelled: "Cancelaste la subida. La foto sigue aquí.",
-					"too-large": "La foto es demasiado grande para subirla.",
+					"too-large":
+						"La foto es demasiado grande para subirla. Quítala para elegir otra o guardar sin ella.",
 					denied:
 						"No tienes permiso para subir fotos a esta visita. Avisa a la oficina.",
-					lost: "Esta foto no alcanzó a subirse antes de cerrar la página. Tómala o elígela de nuevo.",
+					rejected:
+						"El servidor no aceptó la foto. Reintenta, o quítala para elegir otra.",
+					lost: "Esta foto no alcanzó a subirse antes de cerrar la página. Quita el aviso para tomarla de nuevo o guardar sin ella.",
 				}}
 			/>
 

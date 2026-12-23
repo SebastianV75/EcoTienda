@@ -3,7 +3,12 @@ export const PHOTO_UPLOAD_TIMEOUT_MS = 120_000;
 
 type UploadError = { statusCode?: string | number; status?: number };
 
-export type UploadFailure = "signal" | "cancelled" | "too-large" | "denied";
+export type UploadFailure =
+	| "signal"
+	| "cancelled"
+	| "too-large"
+	| "denied"
+	| "rejected";
 
 /**
  * Sube un archivo y devuelve `null` si quedó guardado, o por qué no. `path` es único
@@ -47,5 +52,6 @@ function classifyUploadError(error: unknown): UploadFailure | null {
 	if (is(409)) return null;
 	if (is(413)) return "too-large";
 	if (is(403)) return "denied";
+	if (["400", "415"].includes(String(statusCode ?? status))) return "rejected";
 	return "signal";
 }
