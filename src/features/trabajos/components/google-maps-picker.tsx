@@ -348,6 +348,10 @@ export function GoogleMapsPicker({
 			});
 
 			markerRef.current = marker;
+			// El punto del borrador se quitó antes de que cargara el mapa.
+			if (forVisit && defaultValue && !coordinatesRef.current) {
+				marker.setVisible(false);
+			}
 
 			// Actualizar coordenadas cuando se arrastra el marker
 			marker.addListener("dragend", () => {
@@ -406,6 +410,7 @@ export function GoogleMapsPicker({
 		}
 	}, [
 		defaultValue,
+		forVisit,
 		getCurrentPosition,
 		notifyCoordinatesChange,
 		notifyLocationChange,

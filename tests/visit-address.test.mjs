@@ -14,6 +14,15 @@ const forms = {
 	"visita-ampliar": saveVisitaAmpliarAction,
 };
 
+/** El punto que queda después de escribir el texto letra por letra, como en el teléfono. */
+function typedAfter(suggestion, added, point) {
+	let current = point;
+	for (let end = 1; end <= added.length; end += 1) {
+		current = coordinatesAfterTyping(suggestion + added.slice(0, end), current, suggestion);
+	}
+	return current;
+}
+
 /** Guarda la visita y devuelve lo que se manda a la base. */
 async function savedVisit(action, fields) {
 	let saved;
@@ -54,6 +63,10 @@ test("escribir la dirección conserva el punto del GPS, y el de una sugerencia s
 	assert.equal(coordinatesAfterTyping("Av. Prueba 123, int. 4", point, "Av. Prueba 123"), point);
 	assert.equal(coordinatesAfterTyping("Calle Inventada 456", point, "Av. Prueba 123"), "");
 	assert.equal(coordinatesAfterTyping("Av. Prueba 1234", point, "Av. Prueba 123"), "");
-	assert.equal(coordinatesAfterTyping("Av. Prueba 123 interior B", point, "Av. Prueba 123"), point);
-	assert.equal(coordinatesAfterTyping("Calle 5 Norte 120", point, "Calle 5"), "");
+	assert.equal(coordinatesAfterTyping("Calle 5 Lomas", point, "Calle 5"), "");
+	assert.equal(typedAfter("Av. Prueba 123", " interior B", point), point);
+	assert.equal(typedAfter("Av. Prueba 123", " int. 4", point), point);
+	assert.equal(typedAfter("Av. Prueba 123", " Depto 2", point), point);
+	assert.equal(typedAfter("Av. Prueba 123", " #4", point), point);
+	assert.equal(typedAfter("Calle 5", " Norte 120", point), "");
 });

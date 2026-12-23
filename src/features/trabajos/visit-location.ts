@@ -1,5 +1,26 @@
-const COMPLETES_ADDRESS =
-	/^\s*($|[,#]|(int|interior|depto|departamento|casa|local|piso|edificio|lote)(?![\p{L}\p{N}]))/iu;
+const UNIT_WORDS = [
+	"int",
+	"interior",
+	"depto",
+	"departamento",
+	"casa",
+	"local",
+	"piso",
+	"edificio",
+	"lote",
+];
+
+/** Lo añadido a la dirección es el interior y no otra calle ni otro número. */
+function addsOnlyUnit(added: string) {
+	if (/^\s*($|[,#])/.test(added)) return true;
+	const [, word, rest] = added.match(/^\s+([\p{L}\p{N}]+)(.*)$/u) ?? [];
+	if (!word) return false;
+	const typed = word.toLowerCase();
+	// Se revisa en cada tecla: "i" todavía puede llegar a ser "interior".
+	return UNIT_WORDS.some((unit) =>
+		rest ? unit === typed : unit.startsWith(typed),
+	);
+}
 
 /**
  * Coordenadas que siguen valiendo cuando el técnico escribe la dirección. Un punto del
@@ -14,6 +35,6 @@ export function coordinatesAfterTyping(
 	if (!suggestedAddress) return coordinates;
 	const completed =
 		address.startsWith(suggestedAddress) &&
-		COMPLETES_ADDRESS.test(address.slice(suggestedAddress.length));
+		addsOnlyUnit(address.slice(suggestedAddress.length));
 	return completed ? coordinates : "";
 }
