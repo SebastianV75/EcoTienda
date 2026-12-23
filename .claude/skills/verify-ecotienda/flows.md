@@ -20,6 +20,7 @@ The client signs twice: in the visit, and later the contract.
 | Flow | Where | Good to know |
 | --- | --- | --- |
 | Other visit forms | `/admin/visits/<id>/` `paneles-solares`, `visita-ampliar`, `visita-minisplit`, `cambio-220` | Same parts as `visita-paneles`: photos, signature, draft kept on the phone |
+| Ventas ✓ | `/admin/sales` | One card per job in the sale stage. "Venta realizada" closes it with the amount shown; "Venta no realizada" marks it as lost |
 | Archive and restore | `/admin/trabajos/archivados` | |
 | Documents for CFE | `/admin/documents/` `carta-poder`, `diagrama-unifilar`, `ubicacion-cliente` | They need the RFC and RPU of the job |
 | Workers | `/admin/workers` | Only admin. Invitations need email, which is not here |
