@@ -20,5 +20,7 @@ export default defineConfig({
 		actionTimeout: 10_000,
 		navigationTimeout: 15_000,
 		trace: "retain-on-failure",
+		// The routes of base.ts do not see WebSockets or redirects: with this no other host exists.
+		launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"] },
 	},
 });

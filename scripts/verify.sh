@@ -35,7 +35,7 @@ Usage: scripts/verify.sh <command>
 
 ECOTIENDA_VERIFY_TASK names the task (default: the branch).
 Evidence: ~/.cache/agent-scratch/ecotienda-verify-<task>/ (captures, logs, failures)
-It never uses a remote Supabase and refuses to run next to a real .env file.
+It never uses a remote Supabase and refuses to build or start next to a real .env file.
 USAGE
 }
 
@@ -133,7 +133,16 @@ chromium_installed() {
   node -e 'process.exit(require("fs").existsSync(require("@playwright/test").chromium.executablePath()) ? 0 : 1)' 2>/dev/null
 }
 
-port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# Both addresses of localhost: a server on ::1 could answer instead of ours.
+port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && ! (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null; }
+
+# Without waiting for a clean stop, which can take longer than an interruption allows.
+remove_container() { # <engine> <name>
+  "$1" kill "$2" >/dev/null 2>&1 || true
+  "$1" rm -f -v "$2" >/dev/null 2>&1 || true
+  local left # if the engine does not answer, we do not know that it is gone
+  left="$("$1" ps -aq --filter "name=^$2\$" 2>/dev/null)" && [[ -z "$left" ]]
+}
 
 # Next.js reads these files by itself, and here they would point the app to the real Supabase.
 refuse_real_env() {
@@ -158,18 +167,18 @@ app_env() {
 
 # What ends up in the app or its database. If it changes, what runs is not what is in the folder.
 fingerprint() {
-  git ls-files -co --exclude-standard -- src public supabase docs/sql docs/quotations-schema.sql middleware.ts \
+  git ls-files -z -co --exclude-standard -- src public supabase docs/sql docs/quotations-schema.sql middleware.ts \
     next.config.ts postcss.config.mjs tsconfig.json package.json pnpm-lock.yaml scripts/verify ':!scripts/verify/*.ts' |
-    LC_ALL=C sort | tr '\n' '\0' | xargs -0 sha1sum 2>/dev/null | sha1sum | cut -d' ' -f1
+    LC_ALL=C sort -z | { xargs -0 sha1sum 2>/dev/null || true; } | sha1sum | cut -d' ' -f1 # a deleted file is not an error
 }
 
 is_up() { [[ -f "$STATE" ]]; }
-app_answers() { curl -fsS -m 10 -o /dev/null "http://localhost:${PORT}/auth/sign-in"; }
+app_answers() { [[ -n "$PORT" ]] && curl -fsS -m 10 -o /dev/null "http://localhost:${PORT}/auth/sign-in" && api_ready /auth/v1/health && api_ready /rest/v1/; }
 current() { [[ "$(fingerprint)" == "$FINGERPRINT" && "$(cat .next/BUILD_ID 2>/dev/null)" == "$BUILD" ]]; }
 
 need_app() {
   is_up || fail "the app is not up" "scripts/verify.sh up"
-  app_answers 2>/dev/null || fail "the app does not answer on port ${PORT}" "scripts/verify.sh down && scripts/verify.sh up (log: ${DIR}/logs/app.log)"
+  app_answers 2>/dev/null || fail "the app or its Supabase does not answer on port ${PORT}" "scripts/verify.sh down && scripts/verify.sh up (log: ${DIR}/logs/app.log)"
   current || fail "the code or .next changed after \`up\`: this would not check your code" "scripts/verify.sh up"
 }
 
@@ -277,6 +286,7 @@ run_check() {
 
 cmd_check() {
   need_dependencies
+  refuse_real_env
   ! is_up || fail "the app is up and \`check\` would replace its build" "scripts/verify.sh down"
   heavy run_check
   echo "status: ok"
@@ -287,7 +297,7 @@ run_tests() {
   if [[ -z "${TEST_DATABASE_URL:-}" ]]; then
     engine="$(container_engine)" || fail "the database tests need PostgreSQL" "start Docker, install Podman or set TEST_DATABASE_URL"
     # shellcheck disable=SC2064
-    trap "$engine rm -f -v $name >/dev/null 2>&1" EXIT
+    trap "remove_container $engine $name" EXIT
     "$engine" run -d --name "$name" -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=local-only "$DB_IMAGE" -c fsync=off >/dev/null
     port="$("$engine" port "$name" 5432/tcp | head -n1)"
     wait_for 40 "$engine" exec "$name" pg_isready -q -h 127.0.0.1 -U postgres || fail "PostgreSQL did not start" "$engine logs $name"
@@ -325,23 +335,16 @@ cmd_up() {
   ENGINE="$(container_engine)" || fail "there is no container engine for the local Supabase" "start Docker or install Podman"
   chromium_installed || fail "Playwright's Chromium is missing" "pnpm exec playwright install chromium"
 
-  local seed try
-  seed=$(cksum <<<"$ROOT" | cut -d' ' -f1)
-  PORT=""
-  for try in {0..199}; do
-    PORT=$((24000 + (seed + try) % 200)) API_PORT=$((PORT + 1000))
-    if port_free "$PORT" && port_free "$API_PORT"; then break; fi
-    PORT=""
-  done
-  [[ -n "$PORT" ]] || fail "no free ports between 24000 and 24199" "stop what other tasks left up: scripts/verify.sh down in their worktree"
-  NAME="ecotienda-verify-${PORT}"
+  # The name comes from the folder, so nobody else can have it. The port is chosen inside the lock.
+  NAME="ecotienda-verify-$(sha1sum <<<"$ROOT" | cut -c1-10)" PORT="" API_PORT=""
   FINGERPRINT="$(fingerprint)" BUILD=""
   eval "$(node scripts/verify/keys.mjs)"
   mkdir -p "$RUN" "${DIR}/logs"
   save_state
   # Anything that fails from here on leaves nothing running.
-  trap 'trap "" PIPE; cmd_down >/dev/null 2>&1' EXIT
+  trap 'trap "" PIPE; load_state; cmd_down >/dev/null 2>&1' EXIT
   heavy start_everything || exit 1
+  load_state
   BUILD="$(cat .next/BUILD_ID)"
   save_state
   trap - EXIT
@@ -350,10 +353,30 @@ cmd_up() {
 }
 
 save_state() {
-  (umask 077; declare -p TASK PORT API_PORT ENGINE NAME FINGERPRINT BUILD JWT_SECRET ANON_KEY SERVICE_KEY >"$STATE")
+  # Without "declare", which would make them local to the function that reads the file.
+  (umask 077; declare -p TASK PORT API_PORT ENGINE NAME FINGERPRINT BUILD JWT_SECRET ANON_KEY SERVICE_KEY | sed 's/^declare -[^ ]* //' >"$STATE")
+}
+
+# The heavy job runs in another process: the port that it chose comes back through the file.
+load_state() {
+  # shellcheck disable=SC1090
+  if [[ -f "$STATE" ]]; then source "$STATE"; fi
+}
+
+choose_port() {
+  local seed try
+  seed=$(cksum <<<"$ROOT" | cut -d' ' -f1)
+  for try in {0..199}; do
+    PORT=$((24000 + (seed + try) % 200)) API_PORT=$((PORT + 1000))
+    if port_free "$PORT" && port_free "$API_PORT"; then return 0; fi
+  done
+  echo "failed: no free ports between 24000 and 24199. Run scripts/verify.sh down in the worktrees that left their app up" >&2
+  return 1
 }
 
 start_everything() {
+  choose_port || return 1
+  save_state || return 1
   # The address of Supabase is baked into the browser code, so every `up` builds.
   logged build app_env pnpm build || return 1
   logged supabase start_supabase || return 1
@@ -363,6 +386,7 @@ start_everything() {
 }
 
 walkthrough() {
+  need_app # again: the wait for the lock can be long
   ECOTIENDA_VERIFY_DIR="$DIR" ECOTIENDA_VERIFY_PORT="$PORT" ECOTIENDA_VERIFY_API_PORT="$API_PORT" \
     pnpm exec playwright test --config scripts/verify/playwright.config.ts "$@"
 }
@@ -386,11 +410,10 @@ cmd_down() {
   stop_owned
   local suffix
   for suffix in rest storage auth gateway db; do
-    "$ENGINE" rm -f -v "${NAME}-${suffix}" >/dev/null 2>&1 || true
-    ! "$ENGINE" container inspect "${NAME}-${suffix}" >/dev/null 2>&1 ||
+    remove_container "$ENGINE" "${NAME}-${suffix}" ||
       fail "the container ${NAME}-${suffix} is still there" "${ENGINE} rm -f ${NAME}-${suffix}"
   done
-  port_free "$PORT" || fail "port ${PORT} is still in use" "see who has it: ss -ltnp 'sport = :${PORT}'"
+  [[ -z "$PORT" ]] || port_free "$PORT" || fail "port ${PORT} is still in use" "see who has it: ss -ltnp 'sport = :${PORT}'"
   rm -rf "$RUN"
   # The build points to a Supabase that no longer exists.
   rm -f .next/BUILD_ID

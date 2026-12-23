@@ -5,7 +5,7 @@ description: Check that a change in EcoTienda works in the real app, not only in
 
 # Verify EcoTienda
 
-`scripts/verify.sh` starts EcoTienda with its own local Supabase and invented people, and walks it in a real browser. Run it from the root of a worktree without `.env` files: next to one it refuses to start, because the app could reach the real Supabase. The browser of the walkthroughs blocks every other site.
+`scripts/verify.sh` starts EcoTienda with its own local Supabase and invented people, and walks it in a real browser. Run it from the root of a worktree without `.env` files: next to one it refuses to build or start, because the app could reach the real Supabase. The browser of the walkthroughs reaches only this machine; requests made from the test itself (`page.request`) are not filtered.
 
 ## Steps
 
@@ -37,12 +37,15 @@ import { capture, expect, test } from "./base";
 test("the technician sees no visits", async ({ signIn }) => {
 	const page = await signIn("technician", { phone: true }); // or "admin", "office", "otherTechnician"; null: no session
 	await page.goto("/technician");
-	await expect(page.getByText("Hola, Tomás")).toBeVisible();
+	// The page has a phone and a desktop version of many texts: take the one that shows.
+	await expect(page.getByText("Hola, Tomás").filter({ visible: true }).first()).toBeVisible();
 	await capture(page, "technician-empty"); // { fullPage: true } for the whole page
 });
 ```
 
 See it fail before the fix, apply the fix, `up`, and see it pass. Then leave a permanent test in `tests/`, or a step in `walk.spec.ts` if it is part of the main flow. The database starts with people and one supplier but no jobs: create them in the app, as `walk.spec.ts` does, or with the `psql` command that `up` prints.
+
+On the phone the header shows only the title; its description is on the desktop.
 
 The test also fails on a browser error, a 5xx answer or a request to another site.
 
@@ -68,4 +71,4 @@ Say so if your change depends on any of these:
 - **New SQL**: `supabase/migrations/` is picked up alone. A file in `docs/sql/` that a new database needs is added to `scripts/verify/schema.mjs`.
 - **A new variable or service**: add it to `app_env` in `scripts/verify.sh`, empty if it could reach the real one.
 - **The same mistake happens twice**: make it impossible to repeat with a test, a check in `verify.sh` or a step in `walk.spec.ts`. Only if none fits, write a line here.
-- Heavy jobs take turns through `~/.cache/agent-scratch/heavy-build.lock`. "waiting" is normal; do not delete the lock.
+- Heavy jobs take turns through `~/.cache/agent-scratch/heavy-build.lock`. "waiting" is normal. `verify.sh` already takes its turn: do not wrap it in another `flock`, and do not delete the lock.

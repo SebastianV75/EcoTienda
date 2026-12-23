@@ -37,6 +37,11 @@ async function openPage(browser: Browser, onPhone: boolean, problems: string[]) 
 		// Realtime is not part of the local Supabase.
 		if (response.status() >= 500 && !response.url().includes("/realtime/")) problems.push(`${response.status()} ${response.url()}`);
 	});
+	page.on("requestfailed", (request) => {
+		// Leaving a page cancels what it was loading: that is not a failure.
+		const reason = request.failure()?.errorText;
+		if (reason !== "net::ERR_ABORTED" && !request.url().includes("/realtime/")) problems.push(`${reason} ${request.url()}`);
+	});
 	return page;
 }
 
