@@ -4,7 +4,7 @@ Internal operations platform for EcoTienda, a real client. Field technicians use
 
 **Live:** https://gestion.ecotienda.mx
 
-**Status:** in active development. The main flow is complete: agenda → technical visit → quotation → sale → downloadable documents. Lint, types, tests and build run on every pull request.
+**Status:** in active development. The main flow is complete: agenda → technical visit → quotation → sale → downloadable documents. Lint, types, tests and build run on every pull request to `dev` and `main`.
 
 ## What it does
 
